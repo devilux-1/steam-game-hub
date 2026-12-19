@@ -86,7 +86,7 @@ public class SteamLoginServiceImpl implements SteamLoginService {
      * @param params   回调参数（含 state 与 openid.*），非空
      * @param request  当前请求，用于读取 state Cookie，非空
      * @param response 当前响应，用于写会话 Cookie，非空
-     * @return 前端跳转地址；失败时带 login=fail 参数，由前端提示
+     * @return 前端跳转地址；失败时带 login=fail，校验服务不可达或断言无效时另带 reason，由前端提示
      */
     @Override
     public String handleCallback(Map<String, String> params, HttpServletRequest request, HttpServletResponse response) {
@@ -100,9 +100,13 @@ public class SteamLoginServiceImpl implements SteamLoginService {
             log.warn("OpenID 回调 state 校验失败");
             return failUrl();
         }
-        if (!steamClient.verifyAssertion(params)) {
-            log.warn("OpenID 断言校验未通过");
-            return failUrl();
+        SteamClient.AssertionResult assertion = steamClient.verifyAssertion(params);
+        if (assertion != SteamClient.AssertionResult.VALID) {
+            log.warn("OpenID 断言校验未通过：{}", assertion);
+            // 校验服务不可达与断言无效要给用户不同提示，便于区分网络/代理问题与登录问题
+            return assertion == SteamClient.AssertionResult.UNAVAILABLE
+                    ? failUrl("unavailable")
+                    : failUrl("invalid");
         }
         String steamId = steamClient.extractSteamId(params.get(PARAM_CLAIMED_ID));
         if (steamId == null) {
@@ -187,5 +191,15 @@ public class SteamLoginServiceImpl implements SteamLoginService {
      */
     private String failUrl() {
         return properties.getFrontendUrl() + "/me/library?login=fail";
+    }
+
+    /**
+     * 登录失败且需要携带原因时的前端跳转地址。
+     *
+     * @param reason 失败原因标识，取值 unavailable 或 invalid，非空
+     * @return 带 login=fail 与 reason 的地址
+     */
+    private String failUrl(String reason) {
+        return failUrl() + "&reason=" + reason;
     }
 }

@@ -253,15 +253,22 @@ function openItem(item) {
 
 /**
  * 处理登录回跳带来的 query 参数并清理地址栏。
- * 请求参数：无（读取 route.query.login）
+ * 请求参数：无（读取 route.query.login 与 route.query.reason）
  * 返回参数：无
  */
 function handleLoginResult() {
   const result = route.query.login
+  const reason = route.query.reason
   if (result === 'ok') {
     ElMessage.success('登录成功')
   } else if (result === 'fail') {
-    ElMessage.error('Steam 登录校验失败，请重试')
+    if (reason === 'unavailable') {
+      ElMessage.error('无法连接 Steam 校验服务，请检查服务器网络或代理后重试')
+    } else if (reason === 'invalid') {
+      ElMessage.error('Steam 登录校验未通过，请重新登录')
+    } else {
+      ElMessage.error('Steam 登录校验失败，请重试')
+    }
   }
   if (result) {
     router.replace({ query: {} })
@@ -308,4 +315,3 @@ onUnmounted(() => {
   outline-offset: 2px;
 }
 </style>
-

@@ -3,6 +3,7 @@ package com.steamhub.client;
 import com.steamhub.config.SteamProperties;
 import com.steamhub.entity.DTO.SteamOwnedGameDTO;
 import com.steamhub.entity.DTO.SteamPlayerDTO;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -38,6 +39,18 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class SteamClient {
 
+    /**
+     * OpenID 断言校验结果：区分断言本身无效与校验服务不可达，供上层返回不同失败原因。
+     */
+    public enum AssertionResult {
+        /** Steam 返回 200 且响应包含 is_valid:true，断言有效 */
+        VALID,
+        /** Steam 返回 200 但未包含 is_valid:true，断言无效 */
+        INVALID,
+        /** 请求超时、网络异常、线程中断或非 200 响应，未能完成校验 */
+        UNAVAILABLE
+    }
+
     /** OpenID 2.0 命名空间 */
     private static final String OPENID_NS = "http://specs.openid.net/auth/2.0";
 
@@ -64,6 +77,17 @@ public class SteamClient {
     private HttpClient httpClient;
 
     /**
+     * 启动时打印实际生效的 Steam 请求代理配置，便于部署后确认环境变量已注入。
+     *
+     * @return 无
+     */
+    @PostConstruct
+    void logEffectiveProxy() {
+        log.info("Steam 请求代理配置：enabled={}, host={}, port={}",
+                isProxyEnabled(), properties.getProxyHost(), properties.getProxyPort());
+    }
+
+    /**
      * 构造跳转 Steam 的登录地址。
      *
      * @param state 随机串，用于回调时防 CSRF，非空
@@ -85,9 +109,9 @@ public class SteamClient {
      * 把回调参数原样交回 Steam 校验断言是否真实。
      *
      * @param params 回调收到的全部 OpenID 参数，非空
-     * @return true 表示 Steam 返回 is_valid:true
+     * @return 校验结果：VALID 断言有效；INVALID 断言无效；UNAVAILABLE 校验服务不可达或返回非 200
      */
-    public boolean verifyAssertion(Map<String, String> params) {
+    public AssertionResult verifyAssertion(Map<String, String> params) {
         StringBuilder form = new StringBuilder("openid.mode=check_authentication");
         for (Map.Entry<String, String> entry : params.entrySet()) {
             // state 是本站自定义参数、mode 已由上面固定为 check_authentication，
@@ -111,19 +135,21 @@ public class SteamClient {
             HttpResponse<String> response = client().send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() != 200) {
-                log.warn("OpenID 校验请求失败 status={}", response.statusCode());
-                return false;
+                log.warn("OpenID 校验服务不可用：status={}（{}）", response.statusCode(), proxyDescription());
+                return AssertionResult.UNAVAILABLE;
             }
             if (!response.body().contains("is_valid:true")) {
-                log.warn("OpenID 校验返回无效：{}", abbreviate(response.body()));
+                log.warn("OpenID 断言无效：{}", abbreviate(response.body()));
+                return AssertionResult.INVALID;
             }
-            return response.body().contains("is_valid:true");
+            return AssertionResult.VALID;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            log.warn("OpenID 校验请求被中断（{}）", proxyDescription());
+            return AssertionResult.UNAVAILABLE;
         } catch (IOException e) {
-            log.warn("OpenID 校验请求异常：{}", e.getMessage());
-            return false;
+            log.warn("OpenID 校验请求异常（{}）：{}", proxyDescription(), e.getMessage());
+            return AssertionResult.UNAVAILABLE;
         }
     }
 
@@ -273,14 +299,34 @@ public class SteamClient {
                     // 本地代理隧道只协商 HTTP/1.1，默认的 HTTP/2 会在握手阶段被中断
                     .version(HttpClient.Version.HTTP_1_1)
                     .followRedirects(HttpClient.Redirect.NORMAL);
-            if (properties.getProxyHost() != null && !properties.getProxyHost().isBlank()
-                    && properties.getProxyPort() > 0) {
+            if (isProxyEnabled()) {
                 builder.proxy(ProxySelector.of(
                         new InetSocketAddress(properties.getProxyHost(), properties.getProxyPort())));
             }
             httpClient = builder.build();
         }
         return httpClient;
+    }
+
+    /**
+     * 判断是否配置了可用的 Steam 请求代理。
+     *
+     * @return true 表示 proxy-host 非空且 proxy-port 大于 0，请求会经代理发出
+     */
+    private boolean isProxyEnabled() {
+        return properties.getProxyHost() != null && !properties.getProxyHost().isBlank()
+                && properties.getProxyPort() > 0;
+    }
+
+    /**
+     * 生成日志用的代理描述。
+     *
+     * @return 代理启用时为 host:port；未启用时为「直连」
+     */
+    private String proxyDescription() {
+        return isProxyEnabled()
+                ? properties.getProxyHost() + ":" + properties.getProxyPort()
+                : "直连";
     }
 
     /**

@@ -44,6 +44,8 @@ mysql -u <账号> -p --default-character-set=utf8mb4 -e "source sql/data.sql"
 | `MYSQL_USERNAME` / `MYSQL_PASSWORD` | 是 | 数据库账号密码 |
 | `JWT_SECRET` | 生产必填 | 令牌签名密钥，不少于 32 字节；不填则用默认值，上线前必须覆盖 |
 | `STEAM_API_KEY` | 同步游戏库必填 | Steam Web API Key，用于读取玩家信息与拥有游戏 |
+| `STEAM_PROXY_HOST` / `STEAM_PROXY_PORT` | 访问 Steam 社区需代理时填 | 后端访问 Steam 所用的 HTTP 代理主机与端口；主机为空或端口 ≤ 0 时直连 |
+| `STEAM_CALLBACK_URL` / `STEAM_FRONTEND_URL` | 部署时必填 | 登录回调地址与登录后跳转的前端地址，默认指向 `localhost`，上线需改为公网地址 |
 | `NEXUS_API_KEY` | Nexus 同步必填 | Nexus Mods API Key；为空时走演示数据模式 |
 | `DEEPSEEK_API_KEY` | AI 翻译必填 | 用于把 Nexus Mod 名称与简介译成中文 |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 否 | 首个管理员账号，默认 `admin` / `admin123` |

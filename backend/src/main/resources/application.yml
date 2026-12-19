@@ -82,7 +82,8 @@ nexus:
     translate-batch-size: 10
     translate-interval-ms: 300
 
-# Steam 登录与游戏库：Key 通过环境变量注入；OpenID 在部分网络下需要走代理（本地值放 application-local.yml）
+# Steam 登录与游戏库：Key、回调地址与代理均通过环境变量注入
+# 代理：STEAM_PROXY_HOST 非空且 STEAM_PROXY_PORT 大于 0 才生效，否则直连
 steam:
   api-key: ${STEAM_API_KEY:}
   openid-url: https://steamcommunity.com/openid/login
@@ -95,7 +96,7 @@ steam:
   cookie-max-age-seconds: 604800
   # 同一用户两次同步的最小间隔（秒）
   sync-cooldown-seconds: 60
-  # 代理为空表示直连；国内访问 Steam 社区必须走代理
-  proxy-host: ""
-  proxy-port: 0
+  # 代理为空表示直连；国内访问 Steam 社区一般需要经代理
+  proxy-host: ${STEAM_PROXY_HOST:}
+  proxy-port: ${STEAM_PROXY_PORT:0}
   timeout-seconds: 20
