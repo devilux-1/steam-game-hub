@@ -861,7 +861,7 @@ img {
 
 .detail-hero {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 360px minmax(0, 1fr);
   gap: clamp(24px, 4vw, 44px);
   padding: clamp(24px, 3vw, 34px);
   border: 1px solid var(--line);
@@ -873,8 +873,11 @@ img {
 .detail-cover {
   position: relative;
   display: grid;
+  align-self: center;
   overflow: hidden;
-  aspect-ratio: 3 / 4;
+  width: 100%;
+  /* Steam 头图标准尺寸为 460×215，沿用横图比例避免竖框把画面裁掉大半 */
+  aspect-ratio: 460 / 215;
   place-items: center;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -885,7 +888,8 @@ img {
 .detail-cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* 完整展示整张封面：比例有差异时留白，不再用 cover 裁切标题和主体 */
+  object-fit: contain;
 }
 
 .detail-cover svg {
@@ -2026,7 +2030,7 @@ img {
    -------------------------------------------------------------------------- */
 @media (max-width: 980px) {
   .detail-hero {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 260px minmax(0, 1fr);
   }
 }
 
@@ -2093,7 +2097,7 @@ img {
   }
 
   .detail-cover {
-    width: min(100%, 220px);
+    width: min(100%, 360px);
   }
 
   .game-grid {
