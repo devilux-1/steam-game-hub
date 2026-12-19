@@ -304,7 +304,7 @@ Tab 为空时展示引导文案，不留空白。
 - 查询链路：搜索/详情/资源列表/点击计数四个公开接口，热度按上架资源数排序（LEFT JOIN 计数，无 N+1）
 - 后台鉴权：HS256 JWT + 拦截器，仅接管 `/admin/**`，登录接口排除；首次启动自动创建管理员 `admin/admin123`（可用 `app.admin.*` 覆盖）
 - 后台 CRUD：游戏（别名全量覆盖、Steam AppID 唯一校验、删除时级联清理资源与别名）、资源（类型白名单、上下架、排序权重）
-- 种子数据：`sql/data.sql` 收录 20 款单机游戏、75 条资源、55 条别名，脚本幂等可重复执行
+- 种子数据：`sql/data.sql` 当前收录 170 款单机游戏、193 条资源、355 条别名，脚本幂等可重复执行
 - 踩坑记录：手动装配 `MybatisSqlSessionFactoryBean` 时必须 `setPlugins` 注入 `MybatisPlusInterceptor`，否则分页插件静默失效（不执行 count，`total` 恒为 0）
 
 ### 11.2 阶段 2 实现说明（Nexus 同步）
