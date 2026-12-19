@@ -64,6 +64,10 @@
           <button type="button" class="btn btn--primary" :disabled="!game?.steamAppId" @click="openSteam">
             Steam 商店
           </button>
+          <!-- 从站内其它页面进入时提供原路返回，历史回退可保留来源页的分页与搜索词。 -->
+          <button v-if="hasPreviousPage" type="button" class="btn btn--ghost" @click="goBack">
+            返回上一页
+          </button>
           <!-- 仅在确认已登录后显示，避免匿名访客或登录态加载中看到游戏库入口。 -->
           <router-link v-if="userStore.isLogin" class="btn btn--ghost" :to="{ name: 'my-library' }">
             返回游戏库
@@ -231,7 +235,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getGame, getGameResources, getGameNexusMods, clickResource } from '@/api/games'
 import { useUserStore } from '@/stores/user'
 import { normalizeGame } from '@/utils/game'
@@ -242,9 +246,12 @@ import { hideBrokenImage } from '@/utils/image'
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 
 const gameId = computed(() => String(route.params.id ?? ''))
+/** 站内是否存在可返回的上一页，由 Vue Router 写入的 history.state.back 判断 */
+const hasPreviousPage = ref(false)
 const detailLoading = ref(false)
 // '' 表示正常，notFound 表示 404，error 表示网络或服务异常。
 const detailError = ref('')
@@ -471,6 +478,29 @@ function openSteam() {
 
 // 同一组件在 /games/1 与 /games/2 之间切换时重新拉取详情与资源。
 watch(() => route.params.id, loadDetail, { immediate: true })
+
+/**
+ * 同步详情页是否有站内上一页可返回。
+ * 请求参数：无（读取 Vue Router 写入 window.history.state.back 的来源完整路径）
+ * 返回参数：无；站内路径写入 hasPreviousPage，直接打开或外部进入时为 false
+ */
+function syncPreviousPage() {
+  const back = window.history.state?.back
+  hasPreviousPage.value = typeof back === 'string' && back.startsWith('/')
+}
+
+/**
+ * 返回进入当前详情页之前的站内页面。
+ * 请求参数：无
+ * 返回参数：无；通过历史回退保留来源页的路径与查询参数，无上一页时忽略
+ */
+function goBack() {
+  if (!hasPreviousPage.value) return
+  router.back()
+}
+
+// 当前详情路由变化后重新判断上一页，避免沿用旧页面的返回能力。
+watch(() => route.fullPath, syncPreviousPage, { immediate: true })
 </script>
 
 <style scoped>
