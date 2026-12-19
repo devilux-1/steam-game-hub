@@ -64,6 +64,10 @@
           <button type="button" class="btn btn--primary" :disabled="!game?.steamAppId" @click="openSteam">
             Steam 商店
           </button>
+          <!-- 仅在确认已登录后显示，避免匿名访客或登录态加载中看到游戏库入口。 -->
+          <router-link v-if="userStore.isLogin" class="btn btn--ghost" :to="{ name: 'my-library' }">
+            返回游戏库
+          </router-link>
         </div>
       </div>
     </section>
@@ -229,6 +233,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getGame, getGameResources, getGameNexusMods, clickResource } from '@/api/games'
+import { useUserStore } from '@/stores/user'
 import { normalizeGame } from '@/utils/game'
 import { normalizeResource } from '@/utils/resource'
 import { normalizeNexusMod, formatNexusCount } from '@/utils/nexus'
@@ -237,6 +242,7 @@ import { hideBrokenImage } from '@/utils/image'
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
+const userStore = useUserStore()
 
 const gameId = computed(() => String(route.params.id ?? ''))
 const detailLoading = ref(false)
@@ -516,4 +522,3 @@ watch(() => route.params.id, loadDetail, { immediate: true })
   text-decoration: underline;
 }
 </style>
-
