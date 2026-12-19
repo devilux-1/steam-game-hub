@@ -33,7 +33,7 @@ mysql -u <账号> -p --default-character-set=utf8mb4 -e "source sql/schema.sql"
 mysql -u <账号> -p --default-character-set=utf8mb4 -e "source sql/data.sql"
 ```
 
-`schema.sql` 建库 `steam_game_hub` 与 7 张表；`data.sql` 灌入 170 款游戏、390 条资源、355 条别名，两个脚本都可重复执行。
+`schema.sql` 建库 `steam_game_hub` 与 7 张表；`data.sql` 灌入 170 款游戏、392 条资源、355 条别名，两个脚本都可重复执行。
 
 ### 2. 配置环境变量
 

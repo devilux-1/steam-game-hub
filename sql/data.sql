@@ -1,13 +1,12 @@
 -- ============================================================================
 -- Steam 单机游戏资源站 — 种子数据（game / game_alias / resource）
 --
--- 用途：初始化演示数据，共 170 款游戏、355 条别名、390 条资源。
+-- 用途：初始化演示数据，共 170 款游戏、355 条别名、392 条资源。
 -- 说明：cover_url 优先使用 Steam 官方 CDN 头图
 --       https://cdn.cloudflare.steamstatic.com/steam/apps/<appid>/header.jpg
---       个别新作无旧版头图时，使用 Steam 商店接口返回的官方头图地址；
 --       因此 steam_appid 必须真实准确，改错会导致封面图裂图。
 --       nexus_domain 为 Nexus Mods 游戏域名，供后台同步与资源直达使用；
---       新增游戏的热门 Mod 缓存 nexus_mod_cache 由同步任务写入，不在本脚本内。
+--       新增游戏的热门 Mod 缓存 nexus_mod_cache 为运行期同步数据，不在本脚本内。
 --
 -- 执行方式（在项目根目录下）：
 --   mysql -u <用户> -p --default-character-set=utf8mb4 -e "source sql/data.sql"
@@ -32,7 +31,7 @@ ALTER TABLE game AUTO_INCREMENT = 1;
 
 -- ---------------------------------------------------------------------------
 -- 游戏主表：170 款热门单机游戏，steam_appid 均为 Steam 商店真实 ID
---   id 1-20 为最初精选；22-71 为此前补充；72-171 为本次新增的 100 款热门游戏
+--   id 1-20 为最初精选；22-71 为此前补充；72-171 为新增的 100 款热门游戏
 --   zh_support：0 无官方中文 / 1 仅官方繁中 / 2 官方简中
 -- ---------------------------------------------------------------------------
 INSERT INTO game (id, name_cn, name_en, steam_appid, nexus_domain, cover_url, summary, release_date, zh_support) VALUES
@@ -168,7 +167,7 @@ INSERT INTO game (id, name_cn, name_en, steam_appid, nexus_domain, cover_url, su
 (131, '小丑牌', 'Balatro', 2379780, 'balatro', 'https://cdn.cloudflare.steamstatic.com/steam/apps/2379780/header.jpg', 'Balatro是一场循环不息的扑克之旅。在这款令人陶醉的策略构建游戏中，你将参与到非法牌局，发掘能够改变局势的小丑牌，引爆一系列令人血脉喷张、疯狂迸发的连锁效应。', '2024-02-20', 2),
 (132, '邪恶冥刻', 'Inscryption', 1092790, 'inscryption', 'https://cdn.cloudflare.steamstatic.com/steam/apps/1092790/header.jpg', '《邪恶冥刻Inscryption》是一部墨黑色卡片主题的冒险史诗，融合了Roguelike牌组构建、密室逃脱以及心理恐怖元素，为玩家献上一杯血腥的冰沙奶昔。比玩法更黑暗的，是卡牌上冥刻的内容……', '2021-10-19', 2),
 (133, '吸血鬼幸存者', 'Vampire Survivors', 1794680, 'vampiresurvivors', 'https://cdn.cloudflare.steamstatic.com/steam/apps/1794680/header.jpg', '来猎杀暗夜的魔物吧！杀出重围，迎来胜利的黎明！ Vampire Survivors是一款结合了哥特式恐怖和肉鸽元素的休闲游戏，通过一次次的选择让角色越变越强，身处怪物的重重包围也无所畏惧。', '2022-10-20', 2),
-(134, '雨中冒险2', 'Risk of Rain 2', 632360, NULL, 'https://cdn.cloudflare.steamstatic.com/steam/apps/632360/header.jpg', '浴血奋战杀出暴戾的怪物重围，在混乱的外星球上逃过劫难。可孤军奋战，也可与好友并肩作战。 以出人意料的方式合成战利品，同时精通每个角色，直至您自己成为初次迫降时曾颇为惧怕的恐怖威胁。', '2020-08-11', 2),
+(134, '仁王2 完全版', 'Nioh 2 – The Complete Edition', 1325200, 'nioh2', 'https://cdn.cloudflare.steamstatic.com/steam/apps/1325200/header.jpg', 'Team Ninja 打造的黑暗战国动作角色扮演游戏，扮演半妖武士在战国乱世与妖魔交战，运用妖怪化与多种武器构筑自己的战斗风格。', '2021-02-05', 2),
 (135, '茶杯头', 'Cuphead', 268910, 'cuphead', 'https://cdn.cloudflare.steamstatic.com/steam/apps/268910/header.jpg', '《茶杯头》是一款以BOSS对战为主的经典横版卷轴类射击游戏。受上世纪30年代动画片的启发，游戏无论是画面还是音效都努力再现了当时的技术，如传统的赛璐璐手绘动画、水彩背景还有原声爵士乐录音等。', '2017-09-29', 2),
 (136, '精灵与萤火意志', 'Ori and the Will of the Wisps', 1057090, 'oriandthewillofthewisps', 'https://cdn.cloudflare.steamstatic.com/steam/apps/1057090/header.jpg', '在充满异域风情的广大世界中开启全新旅程，征服强大的敌人，解开极具挑战性的难题，在一次次任务中，揭开奥里的命运。', '2020-03-10', 2),
 (137, '星际拓荒', 'Outer Wilds', 753640, 'outerwilds', 'https://cdn.cloudflare.steamstatic.com/steam/apps/753640/header.jpg', 'Outer Wilds再添一项大奖，被Giant Bomb、Polygon、Eurogamer和The Guardian评为“2019年度游戏”！备受赞誉、屡获大奖的Outer Wilds是一款开放世界冒险类游戏，游戏背景是一个困在无尽的时间循环之中的太阳系。', '2020-06-18', 2),
@@ -452,9 +451,9 @@ INSERT INTO game_alias (id, game_id, alias) VALUES
 (244, 133, '幸存者类'),
 (245, 133, '割草游戏'),
 (246, 133, '吸血鬼幸存者类'),
-(247, 134, '雨2'),
-(248, 134, '雨中冒险'),
-(249, 134, 'RoR2'),
+(247, 134, '仁王2'),
+(248, 134, '仁王2完全版'),
+(249, 134, 'Nioh2'),
 (250, 135, '茶杯头大冒险'),
 (251, 135, '马克杯人'),
 (252, 135, 'Run and Gun'),
@@ -568,7 +567,7 @@ INSERT INTO game_alias (id, game_id, alias) VALUES
 (360, 171, 'SM2');
 
 -- ---------------------------------------------------------------------------
--- 资源表：390 条，覆盖 NEXUS_MOD / TRAINER 两类
+-- 资源表：392 条，覆盖 NEXUS_MOD / TRAINER 两类
 --   汉化补丁不再收录占位数据，改由 game.zh_support 表示官方中文支持情况
 --   NEXUS_MOD 为真实 Nexus Mod 条目，TRAINER 来自风灵月影官网，均外链来源页
 --   sort_weight：NEXUS_MOD 30/20 > TRAINER 20/10，越大越靠前；status 全部为 1（上架）
@@ -1250,8 +1249,8 @@ INSERT INTO resource (id, game_id, type, title, version, compatible_version, aut
  'https://flingtrainer.com/trainer/inscryption-trainer/',
  '风灵月影官网下载页，含该游戏可用功能与版本说明。',
  '下载后按说明解压到游戏目录，先开修改器再进游戏；联机模式请勿使用。', 0, 20, 1),
-(191, 134, 'TRAINER', '雨中冒险2 风灵月影修改器', NULL, NULL, '风灵月影', 'FLiNG',
- 'https://flingtrainer.com/trainer/risk-of-rain-2-trainer/',
+(191, 134, 'TRAINER', '仁王2 完全版 风灵月影修改器', NULL, NULL, '风灵月影', 'FLiNG',
+ 'https://flingtrainer.com/trainer/nioh-2-the-complete-edition-trainer/',
  '风灵月影官网下载页，含该游戏可用功能与版本说明。',
  '下载后按说明解压到游戏目录，先开修改器再进游戏；联机模式请勿使用。', 0, 20, 1),
 (192, 135, 'TRAINER', '茶杯头 风灵月影修改器', NULL, NULL, '风灵月影', 'FLiNG',
@@ -2133,6 +2132,14 @@ INSERT INTO resource (id, game_id, type, title, version, compatible_version, aut
 (411, 171, 'NEXUS_MOD', 'SP3K 的原体修改 16 号补丁', '1', NULL, 'zSP3K', 'NEXUS',
  'https://www.nexusmods.com/warhammer40000spacemarine2/mods/304',
  'SP3K 的原体修改：用这个增强 Mod 在《战锤40,000：星际战士2》中释放原体的全部威力。',
+ '外链至 Nexus Mods 页面；下载前请核对 Mod 版本与游戏版本是否匹配，按页面说明安装并先备份存档。', 0, 20, 1),
+(412, 134, 'NEXUS_MOD', '自动分解与奉纳及扭蛋系统', '1', NULL, 'srsr71', 'NEXUS',
+ 'https://www.nexusmods.com/nioh2/mods/799',
+ '根据神社中设定的稀有度规则，自动分解或奉纳已解锁且未装备的装备。可选择额外奖励，如冥狱之泪、魂核（随机或指定槽位）或重铸当前装备。还包含效果移植系统、可选随机掉落、多语言菜单等。',
+ '外链至 Nexus Mods 页面；下载前请核对 Mod 版本与游戏版本是否匹配，按页面说明安装并先备份存档。', 0, 30, 1),
+(413, 134, 'NEXUS_MOD', '仁王2 强化手柄触觉反馈', '1.10', NULL, 'OnlyA2uka', 'NEXUS',
+ 'https://www.nexusmods.com/nioh2/mods/736',
+ '在战斗中为攻击、技能、残心、妖反、防御、处决、远程攻击、阴阳术与妖怪技能等添加更丰富、动作专属的手柄震动。支持 Xbox 手柄、Steam Input、DualShock 4、DualSense 与 DualSense Edge 等多种控制器。',
  '外链至 Nexus Mods 页面；下载前请核对 Mod 版本与游戏版本是否匹配，按页面说明安装并先备份存档。', 0, 20, 1);
 
 -- ---------------------------------------------------------------------------
