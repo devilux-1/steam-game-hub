@@ -52,12 +52,26 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
+/**
+ * 判断目标路由是否带详情页 Mod 定位参数。
+ * 请求参数：query —— 路由查询对象，可为空；读取 modId，可为字符串或字符串数组
+ * 返回参数：存在正整数字符串 modId 时为 true
+ */
+function hasModFocusQuery(query) {
+  const raw = Array.isArray(query?.modId) ? query.modId[0] : query?.modId
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return false
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  // 路由切换后回到页面顶部；带锚点的站内跳转不受影响。
+  // 路由切换后回到页面顶部；带 modId 定位的详情页由页面滚动到目标卡片，锚点跳转不受影响。
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
+    // 带定位目标的详情页由页面在 Nexus 卡片渲染后滚动到目标 Mod，这里不再先回顶部，避免两次滚动互相打断。
+    if (to.name === 'game-detail' && hasModFocusQuery(to.query)) return false
     return { top: 0 }
   }
 })

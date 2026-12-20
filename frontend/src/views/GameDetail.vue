@@ -107,6 +107,13 @@
             </div>
             <!-- Nexus 每日精选：后台同步缓存的 Mod，仅 Nexus Tab 展示，与下方手工资源分开展示。 -->
             <section v-if="tab.name === 'NEXUS_MOD'" class="nexus-feature" aria-label="Nexus 每日精选">
+              <p v-if="pickedAiReason && pickedModVisible" class="nexus-ai-reason" role="status">
+                <span class="nexus-ai-reason__label">AI 推荐理由</span>{{ pickedAiReason }}
+              </p>
+              <p v-if="nexusState.pickedMissing" class="nexus-focus-missing" role="status">
+                这条 Mod 可能已不在当前 Nexus 精选列表中，已为你展示该游戏当前可看的其它内容。
+              </p>
+
               <div v-if="nexusState.loading" class="nexus-loading" aria-label="Nexus 精选加载中">
                 <div v-for="row in 2" :key="row" class="nexus-loading__row"></div>
               </div>
@@ -122,18 +129,22 @@
                   <p class="nexus-feature__meta">按点赞数排序 · 后台同步缓存</p>
                 </header>
 
-                <div class="nexus-grid">
+                <div :ref="setNexusGrid" class="nexus-grid">
                   <!-- 同步卡片直接外链到 Nexus，不计入站内点击量。 -->
                   <a
                     v-for="mod in nexusState.items"
                     :key="mod.modId"
                     class="nexus-card"
+                    :class="{ 'nexus-card--picked': isPickedMod(mod) }"
+                    :data-mod-id="mod.modId"
                     :href="mod.modUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     <header class="nexus-card__head">
-                      <span class="nexus-card__badge">NEXUS 同步</span>
+                      <span class="nexus-card__badge" :class="{ 'nexus-card__badge--picked': isPickedMod(mod) }">
+                        {{ isPickedMod(mod) ? 'AI 为你找到' : 'NEXUS 同步' }}
+                      </span>
                       <span v-if="mod.author" class="nexus-card__author">{{ mod.author }}</span>
                     </header>
                     <h4 class="nexus-card__title">{{ mod.displayName }}</h4>
@@ -234,7 +245,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getGame, getGameResources, getGameNexusMods, clickResource } from '@/api/games'
 import { useUserStore } from '@/stores/user'
@@ -257,6 +268,18 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const game = ref(null)
 const activeTab = ref('NEXUS_MOD')
+
+/**
+ * 地址栏指定的目标 Nexus modId：只接受非负整数字符串，非法或缺失时为 null。
+ * 请求参数：无（读取 route.query.modId）
+ * 返回参数：合法的 modId 数字；缺失、为 0 或格式不合法时返回 null
+ */
+const pickedModId = computed(() => {
+  const raw = Array.isArray(route.query.modId) ? route.query.modId[0] : route.query.modId
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0 ? value : null
+})
 
 /**
  * 官方中文支持说明：tone 决定配色，showSearch 决定是否给外部补丁站入口。
@@ -333,8 +356,33 @@ const resourceStates = reactive({
   TRAINER: createResourceState()
 })
 
-// Nexus 精选独立三态：接口失败或暂无数据都不影响手工资源的展示。
-const nexusState = reactive({ items: [], loading: false, error: false })
+// Nexus 精选独立状态：接口失败或暂无数据都不影响手工资源的展示；pickedMissing 表示地址栏目标不在当前列表。
+const nexusState = reactive({ items: [], loading: false, error: false, pickedMissing: false })
+
+/** Nexus 精选网格容器，用于按 data-mod-id 找到 AI 选中的卡片；模板位于 Tab 循环内，用函数 ref 取单个元素 */
+const nexusGridRef = ref(null)
+
+/**
+ * 记录 Nexus 精选网格元素；模板在 Tab 循环内，字符串 ref 会得到数组，改用函数 ref 只保留真实元素。
+ * 请求参数：el —— Vue 传入的元素或组件实例，卸载时为 null
+ * 返回参数：无
+ */
+function setNexusGrid(el) {
+  nexusGridRef.value = el && typeof el.querySelectorAll === 'function' ? el : null
+}
+
+/** 已经滚动定位过的「游戏 ID:modId」，避免重复拉取或 Tab 切换时反复滚动 */
+let focusedPickKey = ''
+
+/** 首页通过历史状态传入的 AI 推荐理由，与当前定位目标一致时才展示 */
+const pickedAiReason = ref('')
+
+/**
+ * 当前定位目标是否已经出现在已加载的 Nexus 列表中。
+ * 请求参数：无（读取 pickedModId 与 nexusState.items）
+ * 返回参数：列表中存在被定位的 modId 时为 true
+ */
+const pickedModVisible = computed(() => nexusState.items.some((mod) => isPickedMod(mod)))
 
 // 请求序号：切换游戏时递增，用于丢弃上一个游戏晚到的响应，防止串数据。
 let requestSeq = 0
@@ -362,6 +410,7 @@ function resetNexusState() {
   nexusState.items = []
   nexusState.loading = false
   nexusState.error = false
+  nexusState.pickedMissing = false
 }
 
 /**
@@ -393,19 +442,23 @@ async function loadResources(type, force = false) {
 }
 
 /**
- * 加载当前游戏的 Nexus 每日精选数据。
+ * 加载当前游戏的 Nexus 每日精选数据，并在加载完成后滚动定位地址栏指定的 Mod。
  * 请求参数：无（读取 gameId 与请求序号）
  * 返回参数：无；失败时仅标记 Nexus 区域不可用，手工资源列表不受影响
  */
 async function loadNexusMods() {
   const seq = requestSeq
+  const targetModId = pickedModId.value
   nexusState.loading = true
   nexusState.error = false
+  nexusState.pickedMissing = false
+  let loaded = false
   try {
     const list = await getGameNexusMods(gameId.value, 20)
     if (seq !== requestSeq) return
     // 没有 modUrl 的脏数据无法跳转，直接过滤掉。
     nexusState.items = list.map(normalizeNexusMod).filter((item) => item.modUrl)
+    loaded = true
   } catch {
     if (seq !== requestSeq) return
     nexusState.items = []
@@ -413,6 +466,56 @@ async function loadNexusMods() {
   } finally {
     if (seq === requestSeq) nexusState.loading = false
   }
+  if (loaded && seq === requestSeq) {
+    // 等 loading 收起、卡片真正渲染后再滚动，避免定位到骨架屏。
+    await nextTick()
+    focusPickedMod(seq, targetModId)
+  }
+}
+
+/**
+ * 判断一条 Nexus 卡片是否是 AI 选中定位的目标。
+ * 请求参数：mod —— normalizeNexusMod 处理后的 Mod 对象，非空
+ * 返回参数：命中当前地址栏 modId 时为 true；没有合法目标或未命中时为 false
+ */
+function isPickedMod(mod) {
+  return pickedModId.value !== null && Number(mod?.modId) === pickedModId.value
+}
+
+/**
+ * 滚动到并高亮地址栏指定的 Mod 卡片；找不到时只给出缺失提示，不阻断其它内容的展示。
+ * 请求参数：seq —— 发起定位时的请求序号；targetModId —— 目标 Nexus modId，可为 null（无定位目标）
+ * 返回参数：无
+ */
+function focusPickedMod(seq, targetModId) {
+  if (seq !== requestSeq || targetModId === null) return
+  const key = `${gameId.value}:${targetModId}`
+  if (focusedPickKey === key) return
+  const cards = nexusGridRef.value ? Array.from(nexusGridRef.value.querySelectorAll('[data-mod-id]')) : []
+  const target = cards.find((el) => Number(el.getAttribute('data-mod-id')) === targetModId)
+  if (!target) {
+    nexusState.pickedMissing = true
+    // 目标已不在列表时退回常规的顶部浏览位置，保证缺失说明可见。
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    return
+  }
+  focusedPickKey = key
+  nexusState.pickedMissing = false
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+}
+
+/**
+ * 从当前历史状态同步 AI 推荐理由；状态里的 modId 与当前目标不一致或缺失时清空。
+ * 请求参数：无（读取 window.history.state 与 pickedModId）
+ * 返回参数：无
+ */
+function syncPickedAiReason() {
+  const state = window.history.state
+  const reason = state?.aiModReason
+  const modId = pickedModId.value
+  pickedAiReason.value =
+    modId !== null && Number(state?.aiModId) === modId && typeof reason === 'string' ? reason.trim().slice(0, 80) : ''
 }
 
 /**
@@ -431,6 +534,10 @@ function onTabChange(name) {
  */
 async function loadDetail() {
   const seq = ++requestSeq
+  focusedPickKey = ''
+  syncPickedAiReason()
+  // 带定位目标时必须落在 Nexus Mod Tab，避免上一个页面或默认外的 Tab 让目标不可见。
+  if (pickedModId.value !== null) activeTab.value = 'NEXUS_MOD'
   detailLoading.value = true
   detailError.value = ''
   resetResourceStates()
@@ -478,6 +585,20 @@ function openSteam() {
 
 // 同一组件在 /games/1 与 /games/2 之间切换时重新拉取详情与资源。
 watch(() => route.params.id, loadDetail, { immediate: true })
+
+// 同一游戏内只改地址栏 modId 时重新定位；首次进入由 loadDetail 里的加载流程负责。
+watch(pickedModId, (value) => {
+  syncPickedAiReason()
+  if (value === null) {
+    nexusState.pickedMissing = false
+    return
+  }
+  focusedPickKey = ''
+  if (activeTab.value !== 'NEXUS_MOD') activeTab.value = 'NEXUS_MOD'
+  if (!nexusState.loading && nexusState.items.length) {
+    nextTick(() => focusPickedMod(requestSeq, value))
+  }
+})
 
 /**
  * 同步详情页是否有站内上一页可返回。
@@ -550,5 +671,56 @@ watch(() => route.fullPath, syncPreviousPage, { immediate: true })
 
 .zh-support__link:hover {
   text-decoration: underline;
+}
+
+/* AI 定位到的 Nexus 卡片：用强调色边框与底色高亮，外链行为不变 */
+.nexus-card--picked,
+.nexus-card--picked:hover,
+.nexus-card--picked:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    var(--shadow-card);
+}
+
+.nexus-card__badge--picked {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #17130a;
+  font-weight: 700;
+}
+
+/* 目标 Mod 已不在当前精选列表中时，用说明条代替空白定位 */
+.nexus-focus-missing {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* 首页把 AI 理由放进历史状态带到详情页，在定位到的卡片上方说明选中原因 */
+.nexus-ai-reason {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.nexus-ai-reason__label {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
 }
 </style>

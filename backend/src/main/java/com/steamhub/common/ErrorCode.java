@@ -32,6 +32,9 @@ public enum ErrorCode {
     /** 请求体格式或媒体类型不被支持 */
     UNSUPPORTED_MEDIA_TYPE(415, "请求格式不支持"),
 
+    /** 同一来源短时间内请求过多 */
+    RATE_LIMITED(429, "请求过于频繁，请稍后再试"),
+
     /** 通用业务失败：非标准 HTTP 状态码，HTTP 层按 400 返回 */
     BIZ_FAIL(1000, "业务处理失败"),
 

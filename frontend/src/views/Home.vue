@@ -1,21 +1,23 @@
-<!-- 首页：主搜索入口、站内统计、搜索结果与热门游戏列表。 -->
+<!-- 首页：AI 找 Mod 主入口、站内统计、AI 结果、按名搜索游戏结果与热门游戏列表。 -->
 <template>
   <div class="page home-page">
     <section class="hero">
       <div class="hero__content">
         <h1 class="hero__title">一个游戏，<span class="hero__title-accent">一页</span>找齐。</h1>
         <p class="hero__desc">
-          Nexus Mod、汉化补丁、风灵月影修改器按游戏聚合。本站只做外链跳转，不托管任何文件。
+          Nexus Mod、汉化补丁、风灵月影修改器按游戏聚合。直接说出想找的 Mod，AI 从站内已同步的 Nexus 精选里帮你挑。
         </p>
 
-        <form class="hero-search" role="search" @submit.prevent="onSearchSubmit">
+        <form class="hero-search" role="search" @submit.prevent="submitAiSearch">
           <el-input
-            v-model="keyword"
+            ref="aiInputRef"
+            v-model="aiQuery"
             class="hero-search__input"
             size="large"
-            placeholder="输入游戏中文名、英文名或别名，如：老头环"
+            maxlength="100"
+            placeholder="带上游戏名提问，如：艾尔登法环 诚实商人 Mod"
             clearable
-            aria-label="搜索游戏"
+            aria-label="用一句话找 Mod"
           >
             <template #prefix>
               <svg class="hero-search__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -25,14 +27,120 @@
               </svg>
             </template>
           </el-input>
-          <button type="submit" class="btn btn--primary hero-search__button">搜索游戏</button>
+          <button type="submit" class="btn btn--primary hero-search__button" :disabled="aiLoading">
+            <svg v-if="!aiLoading" class="hero-search__spark" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M10 2.5 11.7 7l4.5 1.7-4.5 1.7L10 15l-1.7-4.6L3.8 8.7 8.3 7 10 2.5Z"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linejoin="round"
+              />
+              <path d="m15.6 13.2.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" fill="currentColor" />
+            </svg>
+            <span>{{ aiLoading ? '正在找…' : '搜索 Mod' }}</span>
+          </button>
         </form>
+
+        <p class="hero-ai-hint">
+          从站内已同步的 Nexus 精选 Mod 里挑，最多推荐 3 条。试试
+          <button type="button" class="hero-ai-hint__example" @click="useExample('艾尔登法环 诚实商人 Mod')">
+            艾尔登法环 诚实商人 Mod
+          </button>
+        </p>
 
         <ul class="hero__points">
           <li>按游戏聚合</li>
           <li>外链直达来源站</li>
         </ul>
       </div>
+    </section>
+
+    <!-- AI 找 Mod 结果区：紧贴 Hero 展示加载、失败、候选与说明，不遮挡统计和热门列表。 -->
+    <section v-if="showAiPanel" class="ai-result" aria-live="polite" aria-label="AI 找 Mod 结果">
+      <div v-if="aiLoading" class="ai-result__loading" role="status">
+        <span class="ai-result__pulse" aria-hidden="true"></span>
+        <div>
+          <p class="ai-result__loading-title">AI 正在帮你翻 Mod…</p>
+          <p class="ai-result__loading-desc">正在从站内已同步的 Nexus 精选里挑选，通常几秒就好。</p>
+        </div>
+      </div>
+
+      <template v-else-if="aiError">
+        <header class="ai-result__head">
+          <div class="ai-result__heading">
+            <span class="ai-result__eyebrow">AI 找 Mod</span>
+            <h2 class="section-title">这次没能帮你找到 Mod</h2>
+          </div>
+        </header>
+        <p class="ai-result__message">{{ aiError }}</p>
+        <div class="ai-result__actions">
+          <button type="button" class="btn btn--ghost" @click="submitAiSearch">重试</button>
+          <button type="button" class="btn btn--ghost" @click="focusSearch">换个问题</button>
+        </div>
+      </template>
+
+      <template v-else-if="aiResult">
+        <header class="ai-result__head">
+          <div class="ai-result__heading">
+            <span class="ai-result__eyebrow">AI 找 Mod</span>
+            <h2 class="section-title">{{ aiPanelTitle }}</h2>
+          </div>
+          <p class="ai-result__meta">来自站内已同步的 Nexus 精选</p>
+        </header>
+
+        <p v-if="aiResult.degraded" class="ai-result__degraded">
+          AI 暂时不可用，下面按 Mod 名称关键词为你匹配。
+        </p>
+
+        <p v-if="!aiPicks.length" class="ai-result__message">{{ aiResult.message }}</p>
+
+        <div v-if="aiPicks.length" class="ai-pick-list">
+          <router-link
+            v-for="pick in aiPicks"
+            :key="pick.modId"
+            class="ai-pick"
+            :to="pickLink(pick)"
+          >
+            <div class="ai-pick__main">
+              <h3 class="ai-pick__title">{{ pick.displayName || '未命名 Mod' }}</h3>
+              <p v-if="pick.name && pick.name !== pick.displayName" class="ai-pick__en">{{ pick.name }}</p>
+              <p v-if="pick.displaySummary" class="ai-pick__desc">{{ pick.displaySummary }}</p>
+              <p v-if="pick.reason" class="ai-pick__reason">
+                <span class="ai-pick__reason-label">推荐理由</span>{{ pick.reason }}
+              </p>
+            </div>
+            <div class="ai-pick__aside">
+              <span class="ai-pick__stat">赞 {{ formatNexusCount(pick.endorsements) }}</span>
+              <span class="ai-pick__go">去游戏页查看 →</span>
+            </div>
+          </router-link>
+        </div>
+
+        <div v-if="aiResult.gameOptions.length" class="ai-result__games">
+          <p class="ai-result__games-label">你找的可能在这几款游戏里，点一个去游戏页看看：</p>
+          <div class="ai-result__game-links">
+            <router-link
+              v-for="option in aiResult.gameOptions"
+              :key="option.id"
+              class="ai-result__game-link"
+              :to="{ name: 'game-detail', params: { id: option.id } }"
+            >
+              {{ option.nameCn || option.nameEn || `游戏 #${option.id}` }}
+            </router-link>
+          </div>
+        </div>
+
+        <div v-if="!aiPicks.length" class="ai-result__actions">
+          <router-link
+            v-if="aiResult.gameId"
+            class="btn btn--ghost"
+            :to="{ name: 'game-detail', params: { id: aiResult.gameId } }"
+          >
+            去《{{ aiResult.gameName }}》看看全部资源
+          </router-link>
+          <button type="button" class="btn btn--ghost" @click="focusSearch">换个问题</button>
+        </div>
+      </template>
     </section>
 
     <section class="stats-bar" aria-label="站内统计">
@@ -170,23 +278,35 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { pickMods } from '@/api/ai'
 import { searchGames } from '@/api/games'
 import { getStatsOverview } from '@/api/stats'
 import { normalizeGame } from '@/utils/game'
 import { hideBrokenImage } from '@/utils/image'
+import { normalizeNexusMod, formatNexusCount } from '@/utils/nexus'
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
 const router = useRouter()
 
-// 搜索框内容；地址栏带 keyword 时由路由监听回填，保证刷新后仍能看到结果。
+// 按游戏名搜索的地址栏关键词；顶部导航搜索仍走这条原来的结果链路。
 const keyword = ref('')
 const searching = ref(false)
 const searched = ref(false)
 const searchError = ref(false)
 const searchResult = ref({ items: [], total: 0 })
+
+// AI 找 Mod 的输入、请求状态与结果；结果不写进地址栏或数据库，刷新首页即恢复默认。
+const aiInputRef = ref(null)
+const aiQuery = ref('')
+const aiLoading = ref(false)
+const aiError = ref('')
+const aiResult = ref(null)
+
+// AI 请求序号：每次新提问、编辑输入或切换到按名搜索都会递增，用来丢弃过期响应。
+let aiSeq = 0
 
 // 统计数字：接口失败时保持 null，模板统一显示「--」。
 const stats = reactive({ gameCount: null, resourceCount: null })
@@ -203,6 +323,55 @@ const hotError = ref(false)
  * 返回参数：归一化后的游戏对象数组
  */
 const resultGames = computed(() => searchResult.value.items.map(normalizeGame))
+
+/**
+ * 当前是否有按游戏名搜索的地址栏关键词，有值时展示原游戏搜索结果并隐藏 AI 结果区。
+ * 请求参数：无（读取 route.query.keyword）
+ * 返回参数：关键词为非空字符串时为 true
+ */
+const hasGameSearch = computed(() => {
+  const value = route.query.keyword
+  return typeof value === 'string' && value.trim() !== ''
+})
+
+/**
+ * AI 结果区中可展示的候选列表。
+ * 请求参数：无（读取 aiResult）
+ * 返回参数：归一化后的候选数组；没有结果时为空数组
+ */
+const aiPicks = computed(() => aiResult.value?.picks ?? [])
+
+/**
+ * 是否展示 AI 找 Mod 结果区：加载中、失败说明或有结果时展示，且不与按名搜索结果同时出现。
+ * 请求参数：无（读取 aiLoading / aiError / aiResult / hasGameSearch）
+ * 返回参数：需要展示时为 true
+ */
+const showAiPanel = computed(
+  () => !hasGameSearch.value && (aiLoading.value || Boolean(aiError.value) || Boolean(aiResult.value))
+)
+
+/**
+ * 按结果状态生成结果区标题，直接说明是直接定位、候选还是没找到。
+ * 请求参数：无（读取 aiResult 与 aiPicks）
+ * 返回参数：非空标题文案；无结果时返回空串
+ */
+const aiPanelTitle = computed(() => {
+  const result = aiResult.value
+  if (!result) return ''
+  const name = result.gameName
+  const gameLabel = name ? `《${name}》` : '这个游戏'
+  if (result.status === 'CHOICES') {
+    const count = aiPicks.value.length
+    if (result.degraded) return `按名称在${gameLabel}里找到 ${count} 条 Mod`
+    if (result.aiUsed) return `在${gameLabel}里为你挑了 ${count} 条 Mod`
+    return `没提具体要求，先看看${gameLabel}的热门 Mod`
+  }
+  if (result.status === 'NO_MATCH') return `在${gameLabel}里没找到匹配的 Mod`
+  if (result.status === 'NEED_GAME') {
+    return result.gameOptions.length ? '匹配到多款游戏，请确认是哪一款' : '没认出你想找的游戏'
+  }
+  return 'AI 找 Mod 结果'
+})
 
 /**
  * 把统计值格式化为展示文本。
@@ -298,30 +467,164 @@ async function runSearch(rawKeyword) {
 }
 
 /**
- * 提交首页主搜索框：优先把关键词写进地址栏，由路由监听统一发起查询。
- * 请求参数：无（读取 keyword）
- * 返回参数：无
+ * 把后端 AI 找 Mod 响应整理成页面固定结构，兼容候选缺字段与异常空值。
+ * 请求参数：data —— 后端 data 字段，可为空
+ * 返回参数：{ status, gameId, gameName, message, picks, gameOptions, aiUsed, degraded }；
+ *          picks 每项复用 normalizeNexusMod 并追加 reason，缺失字段为空串、null 或空数组
  */
-function onSearchSubmit() {
-  const value = keyword.value.trim()
-  if (!value) {
-    router.push({ name: 'home' })
-    return
+function normalizeAiResult(data) {
+  const raw = data && typeof data === 'object' ? data : {}
+  const picks = (Array.isArray(raw.picks) ? raw.picks : [])
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      ...normalizeNexusMod(item),
+      reason: typeof item.reason === 'string' ? item.reason.trim() : ''
+    }))
+    .filter((item) => item.modId !== '' && item.modId !== null && item.modId !== undefined)
+  const gameOptions = (Array.isArray(raw.gameOptions) ? raw.gameOptions : [])
+    .filter((item) => item && item.id !== null && item.id !== undefined && item.id !== '')
+    .map((item) => ({
+      id: item.id,
+      nameCn: typeof item.nameCn === 'string' ? item.nameCn : '',
+      nameEn: typeof item.nameEn === 'string' ? item.nameEn : ''
+    }))
+  return {
+    status: typeof raw.status === 'string' ? raw.status : 'NO_MATCH',
+    gameId: raw.gameId ?? null,
+    gameName: typeof raw.gameName === 'string' ? raw.gameName : '',
+    message: typeof raw.message === 'string' ? raw.message : '',
+    picks,
+    gameOptions,
+    aiUsed: raw.aiUsed === true,
+    degraded: raw.degraded === true
   }
-  const routeKeyword = typeof route.query.keyword === 'string' ? route.query.keyword : ''
-  if (value === routeKeyword) {
-    // 地址栏关键词未变化时不会触发 watch，手动重查一次以支持失败后重试。
-    runSearch(value)
-    return
-  }
-  router.push({ name: 'home', query: { keyword: value } })
 }
 
-// 监听地址栏搜索词：顶部导航搜索、浏览器前进后退都通过这里走同一套查询逻辑。
+/**
+ * 清空 AI 找 Mod 的面板状态并作废仍在途的请求。
+ * 请求参数：无
+ * 返回参数：无
+ */
+function resetAiResult() {
+  aiSeq += 1
+  aiLoading.value = false
+  aiError.value = ''
+  aiResult.value = null
+}
+
+/**
+ * 点击示例问题：填入输入框并清掉旧结果，只聚焦不自动提交。
+ * 请求参数：example —— 示例问题，非空字符串
+ * 返回参数：无
+ */
+function useExample(example) {
+  aiQuery.value = example
+  resetAiResult()
+  nextTick(() => aiInputRef.value?.focus())
+}
+
+/**
+ * 收起当前结果并聚焦输入框，保留原问题方便用户修改。
+ * 请求参数：无
+ * 返回参数：无
+ */
+function focusSearch() {
+  resetAiResult()
+  nextTick(() => aiInputRef.value?.focus())
+}
+
+/**
+ * 把请求异常整理成适合内联展示的文案，优先使用后端返回的业务提示。
+ * 请求参数：error —— pickMods 抛出的异常对象，可为空
+ * 返回参数：非空错误文案
+ */
+function resolveAiErrorMessage(error) {
+  const backendMessage = error?.response?.data?.message
+  if (typeof backendMessage === 'string' && backendMessage.trim()) return backendMessage.trim()
+  if (error?.code === 'ECONNABORTED') return 'AI 找 Mod 等得有点久，请稍后重试。'
+  return 'AI 找 Mod 暂时不可用，请稍后重试，或先通过顶部搜索按游戏名查找。'
+}
+
+/**
+ * 生成候选卡片到详情页的跳转目标，并把 AI 理由放进历史状态供详情页说明选中原因。
+ * 请求参数：pick —— 归一化后的候选对象，需含 modId 与 reason；游戏 ID 读取 aiResult.gameId
+ * 返回参数：Vue Router 位置对象，含详情路径、modId 查询参数与历史状态 reason
+ */
+function pickLink(pick) {
+  return {
+    name: 'game-detail',
+    params: { id: aiResult.value?.gameId },
+    query: { modId: String(pick.modId) },
+    state: { aiModId: pick.modId, aiModReason: pick.reason || '' }
+  }
+}
+
+/**
+ * 提交 AI 找 Mod 问题：唯一命中且有具体需求时直接跳到详情页定位，其它结果留在结果区展示。
+ * 请求参数：无（读取 aiQuery）
+ * 返回参数：无；加载中重复提交直接忽略，网络与业务错误转为内联错误文案
+ */
+async function submitAiSearch() {
+  if (aiLoading.value) return
+  const value = aiQuery.value.trim()
+  if (hasGameSearch.value) {
+    // 顶部搜索留下的关键词会让首页显示游戏结果，发起 AI 提问前先清掉，避免两个结果区同时出现。
+    router.replace({ name: 'home' }).catch(() => {})
+  }
+  if (!value) {
+    aiSeq += 1
+    aiResult.value = null
+    aiError.value = '先说说你想找哪款游戏的什么 Mod，例如：艾尔登法环 诚实商人 Mod'
+    return
+  }
+  if (value.length > 100) {
+    aiSeq += 1
+    aiResult.value = null
+    aiError.value = '问题请控制在 100 个字以内。'
+    return
+  }
+
+  const seq = ++aiSeq
+  aiLoading.value = true
+  aiError.value = ''
+  aiResult.value = null
+  try {
+    const data = await pickMods(value)
+    if (seq !== aiSeq) return
+    const result = normalizeAiResult(data)
+    const firstPick = result.picks[0]
+    if (result.status === 'DIRECT' && result.gameId && result.picks.length === 1 && firstPick) {
+      await router.push({
+        name: 'game-detail',
+        params: { id: result.gameId },
+        query: { modId: String(firstPick.modId) },
+        state: { aiModId: firstPick.modId, aiModReason: firstPick.reason || '' }
+      })
+      return
+    }
+    aiResult.value = result
+  } catch (error) {
+    if (seq !== aiSeq) return
+    aiError.value = resolveAiErrorMessage(error)
+  } finally {
+    if (seq === aiSeq) aiLoading.value = false
+  }
+}
+
+// 用户修改输入时收起旧结果并丢弃在途响应，避免旧答案留在新问题下面。
+watch(aiQuery, () => {
+  if (aiLoading.value || aiError.value || aiResult.value) {
+    resetAiResult()
+  }
+})
+
+// 监听地址栏搜索词：顶部导航搜索、浏览器前进后退都通过这里走同一套查询逻辑；有关键词时收起 AI 结果。
 watch(
   () => route.query.keyword,
   (value) => {
-    runSearch(typeof value === 'string' ? value : '')
+    const kw = typeof value === 'string' ? value : ''
+    if (kw.trim()) resetAiResult()
+    runSearch(kw)
   },
   { immediate: true }
 )
@@ -334,6 +637,284 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Hero 内的 AI 说明与示例：沿用搜索框宽度，不挤占右侧标语留白 */
+.hero-ai-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  max-width: 680px;
+  margin-top: 12px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.hero-ai-hint__example {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.hero-ai-hint__example:hover {
+  color: var(--accent-bright);
+}
+
+.hero-search__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.hero-search__button:disabled {
+  cursor: wait;
+}
+
+.hero-search__spark {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+/* AI 找 Mod 结果面板：与 Hero 分离的独立面板，候选纵向排列，窄屏改为上下结构 */
+.ai-result {
+  margin-top: 22px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ai-result__loading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ai-result__pulse {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--accent-line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ai-result-spin 0.9s linear infinite;
+}
+
+@keyframes ai-result-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-result__loading-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ai-result__loading-desc {
+  margin-top: 4px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.ai-result__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ai-result__heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.ai-result__eyebrow {
+  padding: 2px 9px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.ai-result__meta {
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ai-result__degraded {
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--radius-sm);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.ai-result__message {
+  color: var(--text-soft);
+  font-size: 13.5px;
+  line-height: 1.9;
+}
+
+.ai-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.ai-pick:hover,
+.ai-pick:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--bg-soft);
+  transform: translateY(-1px);
+}
+
+.ai-pick__main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-pick__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ai-pick__en {
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+.ai-pick__desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ai-pick__reason {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.ai-pick__reason-label {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-pick__aside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.ai-pick__stat {
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-pick__go {
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ai-result__games {
+  margin-top: 14px;
+}
+
+.ai-result__games-label {
+  margin-bottom: 8px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.ai-result__game-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-result__game-link {
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.ai-result__game-link:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.ai-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 /* 区块头右侧：统计文案与「更多」入口并排，不挤压左侧标题 */
 .section-head__aside {
   display: flex;
@@ -350,5 +931,44 @@ onMounted(() => {
 
 .section-more:hover {
   color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .ai-result {
+    padding: 18px 16px;
+  }
+
+  .ai-result__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .ai-result__meta {
+    white-space: normal;
+  }
+
+  .ai-pick {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .ai-pick__aside {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-result__pulse {
+    animation: none;
+  }
+
+  .ai-pick {
+    transition: none;
+  }
 }
 </style>
