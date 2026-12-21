@@ -385,6 +385,95 @@ class AiModPickServiceImplTest {
     }
 
     @Test
+    void pickFuzzyMatchesShortenedGameNameSilentHill() {
+        stubCatalog(List.of(
+                game(1L, "艾尔登法环", "ELDEN RING"),
+                game(90L, "寂静岭2 重制版", "Silent Hill 2")), List.of());
+        List<NexusModVO> candidates = List.of(
+                mod(24, "Ultra Plus", "最佳性能与画质", "a", "a", "u1"),
+                mod(98, "Angela Face Change", "安吉拉面部修改", "b", "b", "u2"));
+        stubCandidates(90L, candidates);
+
+        AiModPickVO result = serviceWithKey("test-key").pick("寂静岭mod");
+
+        assertThat(result.getStatus()).isEqualTo(AiModPickVO.STATUS_CHOICES);
+        assertThat(result.getGameId()).isEqualTo(90L);
+        assertThat(result.getGameName()).isEqualTo("寂静岭2 重制版");
+        assertThat(result.getPicks()).extracting(AiModPickItemVO::getModId).containsExactly(24, 98);
+        assertThat(result.getPicks().get(0).getReason()).contains("热门 Mod");
+        assertThat(result.isAiUsed()).isFalse();
+        assertThat(result.isDegraded()).isFalse();
+        verifyNoInteractions(assistant);
+    }
+
+    @Test
+    void pickFuzzyPrefersLongerFragmentForWarhammer3() {
+        stubCatalog(List.of(
+                game(171L, "战锤40K：星际战士2", "Warhammer 40,000: Space Marine 2"),
+                game(157L, "全面战争：战锤3", "Total War: Warhammer III")), List.of());
+        stubCandidates(157L, List.of(mod(22, "Total Warmaidens III", "全面战争少女 III", "a", "a", "u1")));
+
+        AiModPickVO result = serviceWithKey("test-key").pick("战锤3mod");
+
+        assertThat(result.getStatus()).isEqualTo(AiModPickVO.STATUS_CHOICES);
+        assertThat(result.getGameId()).isEqualTo(157L);
+        assertThat(result.getGameName()).isEqualTo("全面战争：战锤3");
+        assertThat(result.getPicks()).extracting(AiModPickItemVO::getModId).containsExactly(22);
+        assertThat(result.isAiUsed()).isFalse();
+        verify(nexusModService).listByGame(157L, 20);
+        verifyNoInteractions(assistant);
+    }
+
+    @Test
+    void pickFuzzyShortNameStillExtractsModRequirement() {
+        stubCatalog(List.of(game(90L, "寂静岭2 重制版", "Silent Hill 2")), List.of());
+        List<NexusModVO> candidates = List.of(mod(24, "Ultra Plus", "最佳画质", "a", "a", "u1"));
+        stubCandidates(90L, candidates);
+        when(assistant.choose(eq("寂静岭 画质mod"), eq("寂静岭2 重制版"), same(candidates)))
+                .thenReturn(List.of(aiPick(24, "画质优化")));
+
+        AiModPickVO result = serviceWithKey("test-key").pick("寂静岭 画质mod");
+
+        assertThat(result.getStatus()).isEqualTo(AiModPickVO.STATUS_DIRECT);
+        assertThat(result.getGameId()).isEqualTo(90L);
+        assertThat(result.getPicks()).extracting(AiModPickItemVO::getModId).containsExactly(24);
+        assertThat(result.isAiUsed()).isTrue();
+        assertThat(result.isDegraded()).isFalse();
+        verify(assistant).choose(eq("寂静岭 画质mod"), eq("寂静岭2 重制版"), same(candidates));
+    }
+
+    @Test
+    void pickFuzzyAmbiguousGameNameReturnsOptions() {
+        stubCatalog(List.of(
+                game(157L, "全面战争：战锤3", "Total War: Warhammer III"),
+                game(171L, "战锤40K：星际战士2", "Warhammer 40,000: Space Marine 2")), List.of());
+
+        AiModPickVO result = serviceWithKey("test-key").pick("战锤mod");
+
+        assertThat(result.getStatus()).isEqualTo(AiModPickVO.STATUS_NEED_GAME);
+        assertThat(result.getGameId()).isNull();
+        assertThat(result.getPicks()).isEmpty();
+        assertThat(result.getGameOptions()).extracting(option -> option.getId()).containsExactly(157L, 171L);
+        assertThat(result.getMessage()).contains("多款游戏");
+        verifyNoInteractions(nexusModService, assistant);
+    }
+
+    @Test
+    void pickFuzzyMatchesEnglishShortName() {
+        stubCatalog(List.of(game(90L, "寂静岭2 重制版", "Silent Hill 2")), List.of());
+        stubCandidates(90L, List.of(mod(24, "Ultra Plus", "最佳画质", "a", "a", "u1")));
+
+        AiModPickVO result = serviceWithKey("test-key").pick("Silent Hill mod");
+
+        assertThat(result.getStatus()).isEqualTo(AiModPickVO.STATUS_CHOICES);
+        assertThat(result.getGameId()).isEqualTo(90L);
+        assertThat(result.getGameName()).isEqualTo("寂静岭2 重制版");
+        assertThat(result.getPicks()).extracting(AiModPickItemVO::getModId).containsExactly(24);
+        assertThat(result.isAiUsed()).isFalse();
+        verifyNoInteractions(assistant);
+    }
+
+    @Test
     void pickBlankQueryIsRejected() {
         assertThatThrownBy(() -> serviceWithKey("test-key").pick("   "))
                 .isInstanceOf(BizException.class)

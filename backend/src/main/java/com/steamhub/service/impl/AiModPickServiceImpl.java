@@ -244,7 +244,7 @@ public class AiModPickServiceImpl implements AiModPickService {
     }
 
     /**
-     * 在问题中寻找出现的最长游戏名/别名片段来定位游戏。
+     * 定位问题中的游戏：先按完整名称/别名精确包含匹配，未命中时再用问题片段对游戏名做模糊包含匹配。
      *
      * @param normalizedQuery 归一化后的问题，非空
      * @param games           全部游戏，非空
@@ -252,6 +252,22 @@ public class AiModPickServiceImpl implements AiModPickService {
      * @return 匹配结果；未命中时 game 与候选都为空，歧义时 game 为空而 ambiguousGames 多于一个
      */
     private GameMatch matchGame(String normalizedQuery, List<Game> games, Map<Long, Set<String>> tokensByGame) {
+        GameMatch exact = matchExactGameName(normalizedQuery, games, tokensByGame);
+        if (exact.game() != null || !exact.ambiguousGames().isEmpty()) {
+            return exact;
+        }
+        return matchFuzzyGameName(normalizedQuery, games, tokensByGame);
+    }
+
+    /**
+     * 在问题中寻找出现的最长完整游戏名/别名片段来定位游戏。
+     *
+     * @param normalizedQuery 归一化后的问题，非空
+     * @param games           全部游戏，非空
+     * @param tokensByGame    游戏 ID 到名称/别名词的映射，非空
+     * @return 匹配结果；未命中时 game 与候选都为空，歧义时 game 为空而 ambiguousGames 多于一个
+     */
+    private GameMatch matchExactGameName(String normalizedQuery, List<Game> games, Map<Long, Set<String>> tokensByGame) {
         int bestLength = 0;
         String bestToken = null;
         Map<Long, Game> bestGames = new LinkedHashMap<>();
@@ -280,6 +296,87 @@ public class AiModPickServiceImpl implements AiModPickService {
             return new GameMatch(null, null, new ArrayList<>(bestGames.values()));
         }
         return new GameMatch(bestGames.values().iterator().next(), bestToken, List.of());
+    }
+
+    /**
+     * 用户只说了游戏简称或写漏了部分名称时，用去掉口语填充词后的问题对每条游戏名/别名做模糊包含匹配。
+     * 例如「寂静岭mod」命中「寂静岭2 重制版」，「战锤3mod」命中「全面战争：战锤3」。
+     * 每款游戏取与问题的最长公共片段作为相关度，全局最长者唯一时直接定位，并列最长时交给用户选择。
+     *
+     * @param normalizedQuery 归一化后的问题，非空
+     * @param games           全部游戏，非空
+     * @param tokensByGame    游戏 ID 到名称/别名词的映射，非空
+     * @return 模糊匹配结果；没有长度达标的公共片段时 game 与候选都为空，并列最长时 ambiguousGames 多于一个
+     */
+    private GameMatch matchFuzzyGameName(String normalizedQuery, List<Game> games, Map<Long, Set<String>> tokensByGame) {
+        String cleanedQuery = stripFillers(normalizedQuery);
+        if (cleanedQuery.length() < MIN_TOKEN_LENGTH) {
+            return new GameMatch(null, null, List.of());
+        }
+        int bestLength = 0;
+        String bestFragment = null;
+        Map<Long, Game> bestGames = new LinkedHashMap<>();
+        for (Game game : games) {
+            if (game == null || game.getId() == null) {
+                continue;
+            }
+            String gameFragment = null;
+            int gameFragmentLength = 0;
+            for (String token : tokensByGame.getOrDefault(game.getId(), Set.of())) {
+                String common = longestCommonSubstring(cleanedQuery, token);
+                if (common.length() > gameFragmentLength) {
+                    gameFragment = common;
+                    gameFragmentLength = common.length();
+                }
+            }
+            if (gameFragmentLength < MIN_TOKEN_LENGTH) {
+                continue;
+            }
+            if (gameFragmentLength > bestLength) {
+                bestLength = gameFragmentLength;
+                bestFragment = gameFragment;
+                bestGames.clear();
+                bestGames.put(game.getId(), game);
+            } else if (gameFragmentLength == bestLength) {
+                bestGames.putIfAbsent(game.getId(), game);
+            }
+        }
+        if (bestGames.isEmpty()) {
+            return new GameMatch(null, null, List.of());
+        }
+        if (bestGames.size() > 1) {
+            return new GameMatch(null, null, new ArrayList<>(bestGames.values()));
+        }
+        return new GameMatch(bestGames.values().iterator().next(), bestFragment, List.of());
+    }
+
+    /**
+     * 求两个归一化字符串的最长公共连续片段，用于判断用户输入的简称与游戏名有多贴近。
+     * 动态规划只保留上一行与当前行，时间复杂度 O(a.length * b.length)，空间 O(b.length)。
+     *
+     * @param a 已归一化的问题片段，非空
+     * @param b 已归一化的游戏名或别名，非空
+     * @return 最长公共连续片段；没有公共字符时返回空串
+     */
+    private String longestCommonSubstring(String a, String b) {
+        int[] previous = new int[b.length() + 1];
+        int bestLength = 0;
+        int bestEndInA = 0;
+        for (int i = 1; i <= a.length(); i++) {
+            int[] current = new int[b.length() + 1];
+            char currentChar = a.charAt(i - 1);
+            for (int j = 1; j <= b.length(); j++) {
+                if (currentChar == b.charAt(j - 1)) {
+                    current[j] = previous[j - 1] + 1;
+                    if (current[j] > bestLength) {
+                        bestLength = current[j];
+                        bestEndInA = i;
+                    }
+                }
+            }
+            previous = current;
+        }
+        return a.substring(bestEndInA - bestLength, bestEndInA);
     }
 
     /**

@@ -42,7 +42,7 @@
         </form>
 
         <p class="hero-ai-hint">
-          从站内已同步的 Nexus 精选 Mod 里挑，最多推荐 3 条。试试
+          从站内已同步的 Nexus 精选里挑 Mod，支持游戏简称，如：寂静岭mod、战锤3mod。试试
           <button type="button" class="hero-ai-hint__example" @click="useExample('艾尔登法环 诚实商人 Mod')">
             艾尔登法环 诚实商人 Mod
           </button>
