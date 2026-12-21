@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.steamhub.service.HotGameCacheService;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,6 +56,9 @@ public class GameServiceImpl implements GameService {
     /** 资源数据访问接口，用于统计资源数与级联删除 */
     private final ResourceMapper resourceMapper;
 
+    /** 热门列表缓存服务，用于读写和失效无关键词第一页的结果 */
+    private final HotGameCacheService hotGameCacheService;
+
     /**
      * 前台分页搜索游戏，支持中文名、英文名与别名匹配，结果按上架资源数倒序。
      *
@@ -63,7 +67,21 @@ public class GameServiceImpl implements GameService {
      */
     @Override
     public PageResult<GameVO> search(GameQueryDTO query) {
-        return queryByHeat(query, true);
+        String keyword = normalize(query.getKeyword());
+        Integer page = query.getPage();
+        Integer size = query.getSize();
+        // 只缓存无关键词的第一页：这是所有人共用的热门列表；搜索词、翻页和后台查询都不缓存
+        boolean cacheable = keyword == null && page != null && page == 1 && size != null;
+        if (!cacheable) {
+            return queryByHeat(query, true);
+        }
+        PageResult<GameVO> cached = hotGameCacheService.get(size);
+        if (cached != null) {
+            return cached;
+        }
+        PageResult<GameVO> result = queryByHeat(query, true);
+        hotGameCacheService.put(size, result);
+        return result;
     }
 
     /**
@@ -132,6 +150,7 @@ public class GameServiceImpl implements GameService {
         copyEditableFields(dto, po);
         gameMapper.insert(po);
         replaceAliases(po.getId(), dto.getAliases());
+        hotGameCacheService.clearAll();
         log.info("新增游戏成功: id={}, nameEn={}", po.getId(), po.getNameEn());
         return po.getId();
     }
@@ -156,6 +175,7 @@ public class GameServiceImpl implements GameService {
         copyEditableFields(dto, po);
         gameMapper.updateById(po);
         replaceAliases(id, dto.getAliases());
+        hotGameCacheService.clearAll();
         log.info("编辑游戏成功: id={}", id);
     }
 
@@ -175,6 +195,7 @@ public class GameServiceImpl implements GameService {
         gameAliasMapper.delete(new LambdaQueryWrapper<GameAlias>().eq(GameAlias::getGameId, id));
         resourceMapper.delete(new LambdaQueryWrapper<Resource>().eq(Resource::getGameId, id));
         gameMapper.deleteById(id);
+        hotGameCacheService.clearAll();
         log.info("删除游戏成功: id={}", id);
     }
 

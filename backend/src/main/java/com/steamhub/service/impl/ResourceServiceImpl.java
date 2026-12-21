@@ -14,6 +14,7 @@ import com.steamhub.entity.VO.AdminResourceVO;
 import com.steamhub.entity.VO.ResourceVO;
 import com.steamhub.mapper.GameMapper;
 import com.steamhub.mapper.ResourceMapper;
+import com.steamhub.service.HotGameCacheService;
 import com.steamhub.service.ResourceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,9 @@ public class ResourceServiceImpl implements ResourceService {
 
     /** 游戏数据访问接口，用于校验资源所属游戏是否存在 */
     private final GameMapper gameMapper;
+
+    /** 热门列表缓存服务，资源数据变化会影响列表中的资源数与排序 */
+    private final HotGameCacheService hotGameCacheService;
 
     /**
      * 查询某个游戏下的上架资源。
@@ -109,6 +113,7 @@ public class ResourceServiceImpl implements ResourceService {
         Resource po = new Resource();
         copyEditableFields(dto, po);
         resourceMapper.insert(po);
+        hotGameCacheService.clearAll();
         log.info("新增资源成功: id={}, gameId={}, type={}", po.getId(), po.getGameId(), po.getType());
         return po.getId();
     }
@@ -131,6 +136,7 @@ public class ResourceServiceImpl implements ResourceService {
         validateType(dto.getType());
         applyEditableFields(dto, po);
         resourceMapper.updateById(po);
+        hotGameCacheService.clearAll();
         log.info("编辑资源成功: id={}", id);
     }
 
@@ -147,6 +153,7 @@ public class ResourceServiceImpl implements ResourceService {
             throw new BizException(ErrorCode.NOT_FOUND, "资源不存在");
         }
         resourceMapper.deleteById(id);
+        hotGameCacheService.clearAll();
         log.info("删除资源成功: id={}", id);
     }
 

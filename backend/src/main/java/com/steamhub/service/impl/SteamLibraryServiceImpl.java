@@ -15,6 +15,7 @@ import com.steamhub.entity.VO.LibrarySummaryVO;
 import com.steamhub.entity.VO.StoreGameVO;
 import com.steamhub.mapper.GameMapper;
 import com.steamhub.mapper.UserLibraryMapper;
+import com.steamhub.service.HotGameCacheService;
 import com.steamhub.service.SteamLibraryService;
 import com.steamhub.service.SteamStoreService;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +69,9 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
 
     /** Steam 商店信息缓存服务，用于补全未收录游戏的简介与截图 */
     private final SteamStoreService steamStoreService;
+
+    /** 热门列表缓存服务，同步补录新游戏后清理热门列表缓存 */
+    private final HotGameCacheService hotGameCacheService;
 
     /** 各用户最近一次成功同步时间，仅用于进程内限流，重启后重置 */
     private final Map<Long, Instant> lastSyncAt = new ConcurrentHashMap<>();
@@ -307,6 +311,7 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
         }
         if (created > 0) {
             log.info("Steam 库同步补录站内条目 {} 款", created);
+            hotGameCacheService.clearAll();
         }
         return matched;
     }
