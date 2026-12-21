@@ -4,20 +4,27 @@ import com.steamhub.client.SteamStoreClient;
 import com.steamhub.entity.VO.StoreGameVO;
 import com.steamhub.service.SteamStoreService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Steam 商店信息缓存服务：进程内 TTL 缓存，避免每次打开详情页都请求外网。
- * 单机部署下够用；后续换 Redis 只需替换本类实现，调用方不变。
+ * Steam 商店信息缓存服务：把商店信息以 JSON 存入 Redis，供多实例共享。
+ * 成功结果缓存 24 小时、失败结果缓存 10 分钟；Redis 读写异常一律降级，不影响详情页展示。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SteamStoreServiceImpl implements SteamStoreService {
+
+    /** 缓存键前缀，后接 Steam AppID，键形如 steam:store:570 */
+    private static final String KEY_PREFIX = "steam:store:";
+
+    /** 拉取失败时写入的占位值：Redis 不能存 null，用占位值让失败结果也能在 TTL 内直接返回 */
+    private static final String NULL_PLACEHOLDER = "__NULL__";
 
     /** 成功结果的缓存时长 */
     private static final Duration SUCCESS_TTL = Duration.ofHours(24);
@@ -28,38 +35,54 @@ public class SteamStoreServiceImpl implements SteamStoreService {
     /** 商店接口客户端 */
     private final SteamStoreClient steamStoreClient;
 
-    /** appid 到缓存条目的映射 */
-    private final Map<Integer, CacheEntry> cache = new ConcurrentHashMap<>();
+    /** Redis 字符串模板，键和值都按字符串读写 */
+    private final StringRedisTemplate stringRedisTemplate;
+
+    /** JSON 序列化器，复用 Spring Boot 自动配置的实例 */
+    private final ObjectMapper objectMapper;
 
     /**
-     * 读取商店信息，命中缓存时直接返回。
-     *
-     * @param appid Steam AppID，可空
-     * @return 商店信息；拿不到时返回 null（失败结果也会短暂缓存）
+     * 读取商店信息，优先读 Redis 缓存，未命中时回源 Steam 并写回缓存。
+     * 请求参数：appid —— Steam AppID，可空
+     * 返回参数：商店信息；拿不到时返回 null（失败结果也会在缓存中保留 10 分钟）
      */
     @Override
     public StoreGameVO get(Integer appid) {
         if (appid == null || appid <= 0) {
             return null;
         }
-        Instant now = Instant.now();
-        CacheEntry cached = cache.get(appid);
-        if (cached != null && cached.expiresAt().isAfter(now)) {
-            return cached.data();
+        String key = KEY_PREFIX + appid;
+        String cached = null;
+        try {
+            cached = stringRedisTemplate.opsForValue().get(key);
+        } catch (RuntimeException e) {
+            // Redis 不可用时按未命中处理，直接回源 Steam，保证详情页仍能展示
+            log.warn("读取 Steam 商店缓存失败，回源 Steam：appid={}，{}", appid, e.getMessage());
         }
-        StoreGameVO data = steamStoreClient.fetch(appid);
-        // 成功缓存 24 小时，失败只缓存 10 分钟，等网络恢复后能较快重试
-        Duration ttl = data == null ? FAILURE_TTL : SUCCESS_TTL;
-        cache.put(appid, new CacheEntry(data, now.plus(ttl)));
-        return data;
-    }
+        if (NULL_PLACEHOLDER.equals(cached)) {
+            return null;
+        }
+        if (cached != null && !cached.isBlank()) {
+            try {
+                StoreGameVO cachedData = objectMapper.readValue(cached, StoreGameVO.class);
+                if (cachedData != null) {
+                    return cachedData;
+                }
+            } catch (RuntimeException e) {
+                // 缓存内容损坏或格式过旧时忽略旧值，回源后用新结果覆盖
+                log.warn("解析 Steam 商店缓存失败，回源 Steam：appid={}，{}", appid, e.getMessage());
+            }
+        }
 
-    /**
-     * 缓存条目。
-     *
-     * @param data     商店信息，可空（null 表示上次拉取失败）
-     * @param expiresAt 过期时间，非空
-     */
-    private record CacheEntry(StoreGameVO data, Instant expiresAt) {
+        StoreGameVO data = steamStoreClient.fetch(appid);
+        try {
+            String value = data == null ? NULL_PLACEHOLDER : objectMapper.writeValueAsString(data);
+            Duration ttl = data == null ? FAILURE_TTL : SUCCESS_TTL;
+            stringRedisTemplate.opsForValue().set(key, value, ttl);
+        } catch (RuntimeException e) {
+            // 写缓存失败不影响本次结果，下次请求按未命中重新回源
+            log.warn("写入 Steam 商店缓存失败：appid={}，{}", appid, e.getMessage());
+        }
+        return data;
     }
 }
