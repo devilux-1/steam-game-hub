@@ -123,7 +123,10 @@ public class GameServiceImpl implements GameService {
      */
     @Override
     public List<GameOptionVO> listOptions() {
-        List<Game> games = gameMapper.selectList(new LambdaQueryWrapper<Game>().orderByDesc(Game::getId));
+        // 下拉框只需要 ID 与中英文名，避免把简介、封面等大字段整表读回
+        List<Game> games = gameMapper.selectList(new LambdaQueryWrapper<Game>()
+                .select(Game::getId, Game::getNameCn, Game::getNameEn)
+                .orderByDesc(Game::getId));
         List<GameOptionVO> options = new ArrayList<>(games.size());
         for (Game po : games) {
             GameOptionVO vo = new GameOptionVO();

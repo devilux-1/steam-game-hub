@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,9 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
 
     /** Steam 头图地址前缀，未收录进站内条目的库内游戏用它补封面 */
     private static final String STEAM_HEADER_BASE = "https://cdn.cloudflare.steamstatic.com/steam/apps/";
+
+    /** 单条批量 INSERT 最多写入的行数：兼顾往返次数与 SQL 包大小，超出自动拆批 */
+    private static final int LIBRARY_BATCH_SIZE = 500;
 
     /** Steam 配置 */
     private final SteamProperties properties;
@@ -109,6 +113,7 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
         LocalDateTime now = LocalDateTime.now();
         userLibraryMapper.delete(new LambdaQueryWrapper<UserLibrary>()
                 .eq(UserLibrary::getUserId, user.getId()));
+        List<UserLibrary> rows = new ArrayList<>(games.size());
         for (SteamOwnedGameDTO dto : games) {
             if (dto.getAppid() == null) {
                 continue;
@@ -123,7 +128,12 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
             Game game = matched.get(dto.getAppid());
             row.setGameId(game == null ? null : game.getId());
             row.setSyncedAt(now);
-            userLibraryMapper.insert(row);
+            rows.add(row);
+        }
+        // 按批拼成单条多值 INSERT，同步上千款游戏时把逐行往返降为少量 SQL
+        for (int from = 0; from < rows.size(); from += LIBRARY_BATCH_SIZE) {
+            int to = Math.min(from + LIBRARY_BATCH_SIZE, rows.size());
+            userLibraryMapper.insertBatch(rows.subList(from, to));
         }
         log.info("Steam 库同步完成 userId={} 游戏 {} 条，匹配站内 {} 条", user.getId(), games.size(), matched.size());
         return summary(user.getId());
@@ -149,27 +159,17 @@ public class SteamLibraryServiceImpl implements SteamLibraryService {
      */
     @Override
     public LibrarySummaryVO summary(Long userId) {
-        List<UserLibrary> rows = userLibraryMapper.selectList(new LambdaQueryWrapper<UserLibrary>()
-                .eq(UserLibrary::getUserId, userId));
-        LibrarySummaryVO vo = new LibrarySummaryVO();
-        vo.setTotalGames(rows.size());
-        vo.setTotalMinutes(rows.stream()
-                .map(UserLibrary::getPlaytimeForever)
-                .filter(Objects::nonNull)
-                .mapToInt(Integer::intValue)
-                .sum());
-        vo.setTwoWeeksMinutes(rows.stream()
-                .map(UserLibrary::getPlaytime2weeks)
-                .filter(Objects::nonNull)
-                .mapToInt(Integer::intValue)
-                .sum());
-        vo.setMatchedGames((int) rows.stream().filter(row -> row.getGameId() != null).count());
-        vo.setLastSyncedAt(rows.stream()
-                .map(UserLibrary::getSyncedAt)
-                .filter(Objects::nonNull)
-                .max(LocalDateTime::compareTo)
-                .orElse(null));
-        return vo;
+        LibrarySummaryVO summary = userLibraryMapper.selectSummary(userId);
+        if (summary != null) {
+            return summary;
+        }
+        // 聚合 SQL 无记录时也会返回一行；仅兜底驱动异常返回 null，保持计数为 0 的接口约定
+        LibrarySummaryVO empty = new LibrarySummaryVO();
+        empty.setTotalGames(0);
+        empty.setTotalMinutes(0);
+        empty.setTwoWeeksMinutes(0);
+        empty.setMatchedGames(0);
+        return empty;
     }
 
     /**

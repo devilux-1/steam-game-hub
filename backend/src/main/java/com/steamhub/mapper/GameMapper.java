@@ -17,6 +17,7 @@ public interface GameMapper extends BaseMapper<Game> {
     /**
      * 按热度（上架资源数）分页查询游戏，热度相同按 id 倒序，保证分页结果稳定。
      * 关键字同时匹配中文名与英文名；别名命中的游戏由调用方先查 game_alias 得到 id 列表后经 ids 传入。
+     * 热度用按游戏 ID 的相关子查询实时计数：分页计数 SQL 不再关联资源表，命中关键字时也只统计候选游戏。
      *
      * @param page       分页参数，页码从 1 开始，非空
      * @param keyword    搜索关键字，可空；为空或空白串时不加关键字条件
@@ -26,9 +27,6 @@ public interface GameMapper extends BaseMapper<Game> {
      */
     @Select("<script>"
             + "SELECT g.* FROM game g "
-            + "LEFT JOIN (SELECT game_id, COUNT(*) AS cnt FROM resource "
-            + "<if test='onlyOnline'>WHERE status = 1</if>"
-            + " GROUP BY game_id) r ON r.game_id = g.id "
             + "<where>"
             + "<if test='keyword != null and keyword != \"\"'>"
             + "<choose>"
@@ -44,7 +42,8 @@ public interface GameMapper extends BaseMapper<Game> {
             + "</choose>"
             + "</if>"
             + "</where>"
-            + " ORDER BY COALESCE(r.cnt, 0) DESC, g.id DESC"
+            + " ORDER BY (SELECT COUNT(*) FROM resource r WHERE r.game_id = g.id"
+            + "<if test='onlyOnline'> AND r.status = 1</if>) DESC, g.id DESC"
             + "</script>")
     IPage<Game> selectPageByHeat(Page<Game> page,
                                  @Param("keyword") String keyword,
