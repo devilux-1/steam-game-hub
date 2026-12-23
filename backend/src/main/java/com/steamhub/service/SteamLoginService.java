@@ -13,10 +13,11 @@ public interface SteamLoginService {
     /**
      * 生成跳转 Steam 的登录地址，同时把随机 state 写入临时 Cookie。
      *
+     * @param request  当前请求，用于按浏览器实际访问的协议、主机与端口生成回调地址，非空
      * @param response 当前响应，用于写 state Cookie，非空
      * @return Steam 登录地址
      */
-    String createLoginUrl(HttpServletResponse response);
+    String createLoginUrl(HttpServletRequest request, HttpServletResponse response);
 
     /**
      * 处理 OpenID 回调：校验 state 与断言，落库用户并下发会话。

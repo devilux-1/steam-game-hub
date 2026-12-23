@@ -2,7 +2,6 @@ package com.steamhub.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.steamhub.client.SteamClient;
-import com.steamhub.config.SteamProperties;
 import com.steamhub.entity.DTO.SteamPlayerDTO;
 import com.steamhub.entity.PO.AppUser;
 import com.steamhub.mapper.AppUserMapper;
@@ -46,9 +45,6 @@ public class SteamLoginServiceImpl implements SteamLoginService {
     /** state 有效期，只在跳转与回调之间短暂有效 */
     private static final Duration STATE_TTL = Duration.ofMinutes(5);
 
-    /** Steam 配置 */
-    private final SteamProperties properties;
-
     /** Steam 接口客户端 */
     private final SteamClient steamClient;
 
@@ -64,11 +60,14 @@ public class SteamLoginServiceImpl implements SteamLoginService {
     /**
      * 生成跳转 Steam 的登录地址，同时把随机 state 写入临时 Cookie。
      *
+     * @param request  当前请求，用于按浏览器实际访问的协议、主机与端口生成回调地址，非空
      * @param response 当前响应，用于写 state Cookie，非空
      * @return Steam 登录地址
      */
     @Override
-    public String createLoginUrl(HttpServletResponse response) {
+    public String createLoginUrl(HttpServletRequest request, HttpServletResponse response) {
+        String origin = publicOrigin(request);
+        String callbackUrl = origin + request.getContextPath() + "/auth/steam/callback";
         String state = UUID.randomUUID().toString().replace("-", "");
         ResponseCookie cookie = ResponseCookie.from(STATE_COOKIE, state)
                 .httpOnly(true)
@@ -77,7 +76,7 @@ public class SteamLoginServiceImpl implements SteamLoginService {
                 .sameSite("Lax")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-        return steamClient.buildLoginUrl(state);
+        return steamClient.buildLoginUrl(state, callbackUrl, origin);
     }
 
     /**
@@ -92,32 +91,32 @@ public class SteamLoginServiceImpl implements SteamLoginService {
     public String handleCallback(Map<String, String> params, HttpServletRequest request, HttpServletResponse response) {
         if (!MODE_ID_RES.equals(params.get(PARAM_MODE))) {
             log.warn("OpenID 回调 mode 非 id_res：{}", params.get(PARAM_MODE));
-            return failUrl();
+            return failUrl(request);
         }
         String state = params.get("state");
         String expectState = readCookie(request, STATE_COOKIE);
         if (state == null || expectState == null || !expectState.equals(state)) {
             log.warn("OpenID 回调 state 校验失败");
-            return failUrl();
+            return failUrl(request);
         }
         SteamClient.AssertionResult assertion = steamClient.verifyAssertion(params);
         if (assertion != SteamClient.AssertionResult.VALID) {
             log.warn("OpenID 断言校验未通过：{}", assertion);
             // 校验服务不可达与断言无效要给用户不同提示，便于区分网络/代理问题与登录问题
             return assertion == SteamClient.AssertionResult.UNAVAILABLE
-                    ? failUrl("unavailable")
-                    : failUrl("invalid");
+                    ? failUrl(request, "unavailable")
+                    : failUrl(request, "invalid");
         }
         String steamId = steamClient.extractSteamId(params.get(PARAM_CLAIMED_ID));
         if (steamId == null) {
             log.warn("OpenID 回调缺少 SteamID64：{}", params.get(PARAM_CLAIMED_ID));
-            return failUrl();
+            return failUrl(request);
         }
 
         AppUser user = upsertUser(steamId);
         userAuthService.writeCookie(response, userTokenService.issue(user.getId(), steamId));
         clearStateCookie(response);
-        return properties.getFrontendUrl() + "/me/library?login=ok";
+        return libraryUrl(request, "login=ok");
     }
 
     /**
@@ -187,19 +186,47 @@ public class SteamLoginServiceImpl implements SteamLoginService {
     /**
      * 登录失败时的前端跳转地址。
      *
+     * @param request 当前请求，用于让跳转留在浏览器实际访问的域名或 IP 上，非空
      * @return 带 login=fail 的地址
      */
-    private String failUrl() {
-        return properties.getFrontendUrl() + "/me/library?login=fail";
+    private String failUrl(HttpServletRequest request) {
+        return libraryUrl(request, "login=fail");
     }
 
     /**
      * 登录失败且需要携带原因时的前端跳转地址。
      *
+     * @param request 当前请求，用于让跳转留在浏览器实际访问的域名或 IP 上，非空
      * @param reason 失败原因标识，取值 unavailable 或 invalid，非空
      * @return 带 login=fail 与 reason 的地址
      */
-    private String failUrl(String reason) {
-        return failUrl() + "&reason=" + reason;
+    private String failUrl(HttpServletRequest request, String reason) {
+        return libraryUrl(request, "login=fail&reason=" + reason);
+    }
+
+    /**
+     * 构造当前访问站点下的游戏库页面地址。
+     *
+     * @param request 当前请求，用于取浏览器实际访问的协议、主机与端口，非空
+     * @param query   查询串（如 login=ok），非空
+     * @return 带指定查询串的完整前端地址
+     */
+    private String libraryUrl(HttpServletRequest request, String query) {
+        return publicOrigin(request) + "/me/library?" + query;
+    }
+
+    /**
+     * 取当前请求的公开 origin，保证 OpenID 回调、realm 与前端跳转都跟随浏览器实际访问的域名或 IP。
+     * 上游反代需转发 Host；协议默认端口不出现在地址中，避免生成 http://host:80 这类多余端口。
+     *
+     * @param request 当前请求，非空
+     * @return 形如 http://example.com 或 http://20.40.97.198:8080 的 origin
+     */
+    private String publicOrigin(HttpServletRequest request) {
+        String scheme = request.getScheme();
+        int port = request.getServerPort();
+        boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                || ("https".equalsIgnoreCase(scheme) && port == 443);
+        return scheme + "://" + request.getServerName() + (port > 0 && !defaultPort ? ":" + port : "");
     }
 }

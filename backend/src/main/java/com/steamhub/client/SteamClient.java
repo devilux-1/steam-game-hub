@@ -90,17 +90,20 @@ public class SteamClient {
     /**
      * 构造跳转 Steam 的登录地址。
      *
-     * @param state 随机串，用于回调时防 CSRF，非空
+     * @param state       随机串，用于回调时防 CSRF，非空
+     * @param callbackUrl 与当前访问地址同源的 OpenID 回调地址，非空
+     * @param realm       当前访问站点的协议、主机与端口，非空
      * @return 完整的 OpenID 登录地址
      */
-    public String buildLoginUrl(String state) {
+    public String buildLoginUrl(String state, String callbackUrl, String realm) {
         return UriComponentsBuilder.fromUriString(properties.getOpenidUrl())
                 .queryParam("openid.ns", OPENID_NS)
                 .queryParam("openid.mode", "checkid_setup")
-                .queryParam("openid.return_to", properties.getCallbackUrl() + "?state=" + state)
-                .queryParam("openid.realm", realm())
+                .queryParam("openid.return_to", callbackUrl + "?state=" + state)
+                .queryParam("openid.realm", realm)
                 .queryParam("openid.identity", IDENTIFIER_SELECT)
                 .queryParam("openid.claimed_id", IDENTIFIER_SELECT)
+                .encode(StandardCharsets.UTF_8)
                 .build()
                 .toUriString();
     }
@@ -274,17 +277,6 @@ public class SteamClient {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asString();
-    }
-
-    /**
-     * 计算 OpenID realm：取回调地址的协议、主机与端口。
-     *
-     * @return 形如 http://localhost:8080 的字符串
-     */
-    private String realm() {
-        URI uri = URI.create(properties.getCallbackUrl());
-        String port = uri.getPort() > 0 ? ":" + uri.getPort() : "";
-        return uri.getScheme() + "://" + uri.getHost() + port;
     }
 
     /**

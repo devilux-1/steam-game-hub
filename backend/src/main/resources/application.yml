@@ -91,15 +91,12 @@ nexus:
     translate-batch-size: 10
     translate-interval-ms: 300
 
-# Steam 登录与游戏库：Key、回调地址与代理均通过环境变量注入
+# Steam 登录与游戏库：Key 与代理通过环境变量注入；回调地址按当前请求的 Host 动态生成，域名或 IP 访问均可完成登录
 # 代理：STEAM_PROXY_HOST 非空且 STEAM_PROXY_PORT 大于 0 才生效，否则直连
 steam:
   api-key: ${STEAM_API_KEY:}
   openid-url: https://steamcommunity.com/openid/login
   api-base-url: https://api.steampowered.com
-  # 回调地址必须与浏览器实际访问的地址一致，否则 Cookie 域对不上
-  callback-url: ${STEAM_CALLBACK_URL:http://localhost:8080/api/auth/steam/callback}
-  frontend-url: ${STEAM_FRONTEND_URL:http://localhost:5173}
   cookie-name: sgh_user
   # 会话有效期（秒），默认 7 天
   cookie-max-age-seconds: 604800

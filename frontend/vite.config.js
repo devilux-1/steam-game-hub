@@ -15,9 +15,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // 前端接口一律以 /api 开头，开发态由 Vite 转发到 8080；生产态交给 Nginx。
+      // 保留浏览器原始 Host，后端才能按当前访问地址生成 Steam OpenID 回调与 state Cookie 所在域。
       '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
+        target: 'http://localhost:8080'
       }
     }
   },

@@ -45,7 +45,6 @@ mysql -u <账号> -p --default-character-set=utf8mb4 -e "source sql/data.sql"
 | `JWT_SECRET` | 生产必填 | 令牌签名密钥，不少于 32 字节；不填则用默认值，上线前必须覆盖 |
 | `STEAM_API_KEY` | 同步游戏库必填 | Steam Web API Key，用于读取玩家信息与拥有游戏 |
 | `STEAM_PROXY_HOST` / `STEAM_PROXY_PORT` | 访问 Steam 社区需代理时填 | 后端访问 Steam 所用的 HTTP 代理主机与端口；主机为空或端口 ≤ 0 时直连 |
-| `STEAM_CALLBACK_URL` / `STEAM_FRONTEND_URL` | 部署时必填 | 登录回调地址与登录后跳转的前端地址，默认指向 `localhost`，上线需改为公网地址 |
 | `NEXUS_API_KEY` | Nexus 同步必填 | Nexus Mods API Key；为空时走演示数据模式 |
 | `DEEPSEEK_API_KEY` | AI 翻译必填 | 用于把 Nexus Mod 名称与简介译成中文 |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 否 | 首个管理员账号，默认 `admin` / `admin123` |
@@ -113,7 +112,7 @@ npm run dev
 
 **Nexus 同步**：遍历 `game.nexus_domain` 非空的游戏，拉取热门 Mod 后按 `(game_id, mod_id)` upsert 到 `nexus_mod_cache`，再用 DeepSeek 批量翻译标题与简介；`nexus.api.mock=true` 或未配置 Key 时不发网络请求，返回内置示例数据。定时同步默认每天 04:00。
 
-**Steam 登录**：OpenID 2.0 校验通过后写入 httpOnly Cookie；`steamcommunity.com` 在国内多数网络下被劫持，需在 `application-local.yml` 配置本地代理（`steam.proxy-host` / `steam.proxy-port`），Web API 本身可直连。
+**Steam 登录**：OpenID 回调地址、realm 与登录后的前端跳转地址都按当前请求的 Host 动态生成，因此通过域名或 IP 访问都会在对应地址完成登录与下发 Cookie，无需配置固定公网地址；反代需转发原始 Host（当前 Nginx 配置已满足，本地 Vite 开发代理也已保留 Host）。OpenID 2.0 校验通过后写入 httpOnly Cookie；`steamcommunity.com` 在国内多数网络下被劫持，需在 `application-local.yml` 配置本地代理（`steam.proxy-host` / `steam.proxy-port`），Web API 本身可直连。
 
 **游戏库**：同步时先按 `game.steam_appid` 匹配，未收录的游戏会自动补录进 `game` 表（英文名 + AppID + Steam 头图，中文名与简介留空待后台补全），因此库内每一项都能打开站内资源聚合页；补录失败或旧数据未刷新时走 `/library/{appid}` 兜底页，引导回游戏库重新同步。
 

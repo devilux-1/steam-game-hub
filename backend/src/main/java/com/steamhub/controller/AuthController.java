@@ -38,13 +38,14 @@ public class AuthController {
     /**
      * 跳转 Steam 登录页。
      *
+     * @param request  当前请求，用于生成与访问地址同源的 OpenID 回调地址
      * @param response 当前响应，用于写入防 CSRF 的 state Cookie
      * @throws IOException 写响应失败时
      */
     @GetMapping("/auth/steam/login")
     @Operation(summary = "跳转 Steam 登录")
-    public void login(HttpServletResponse response) throws IOException {
-        response.sendRedirect(steamLoginService.createLoginUrl(response));
+    public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.sendRedirect(steamLoginService.createLoginUrl(request, response));
     }
 
     /**
