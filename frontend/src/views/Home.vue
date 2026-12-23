@@ -191,7 +191,17 @@
         <router-link v-for="item in resultGames" :key="item.id" :to="`/games/${item.id}`" class="game-card">
           <div class="game-card__cover">
             <span class="game-card__count">{{ item.resourceCount }} 资源</span>
-            <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.nameCn || item.nameEn" loading="lazy" @error="hideBrokenImage" />
+            <img
+              v-if="item.coverUrl"
+              :src="coverSrc(item.coverUrl, item.steamAppId, 'card')"
+              :srcset="coverSrcSet(item.coverUrl, item.steamAppId)"
+              sizes="(max-width: 480px) 46vw, (max-width: 760px) 24vw, 190px"
+              :data-fallback-src="coverFallbackSrc(item.coverUrl, item.steamAppId)"
+              :alt="item.nameCn || item.nameEn"
+              loading="lazy"
+              decoding="async"
+              @error="hideBrokenImage"
+            />
             <svg v-else viewBox="0 0 64 64" fill="none" aria-hidden="true">
               <rect x="13" y="19" width="38" height="27" rx="9" stroke="currentColor" stroke-width="1.6" />
               <path d="M23 32.5h5M25.5 30v5M39 30.5h.2M44 34h.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -252,10 +262,21 @@
       </EmptyState>
 
       <div v-else-if="hotGames.length" class="game-grid">
-        <router-link v-for="item in hotGames" :key="item.id" :to="`/games/${item.id}`" class="game-card">
+        <router-link v-for="(item, index) in hotGames" :key="item.id" :to="`/games/${item.id}`" class="game-card">
           <div class="game-card__cover">
             <span class="game-card__count">{{ item.resourceCount }} 资源</span>
-            <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.nameCn || item.nameEn" loading="lazy" @error="hideBrokenImage" />
+            <img
+              v-if="item.coverUrl"
+              :src="coverSrc(item.coverUrl, item.steamAppId, 'card')"
+              :srcset="coverSrcSet(item.coverUrl, item.steamAppId)"
+              sizes="(max-width: 480px) 46vw, (max-width: 760px) 24vw, 190px"
+              :data-fallback-src="coverFallbackSrc(item.coverUrl, item.steamAppId)"
+              :alt="item.nameCn || item.nameEn"
+              :loading="index < 6 ? 'eager' : 'lazy'"
+              :fetchpriority="index < 6 ? 'high' : 'auto'"
+              decoding="async"
+              @error="hideBrokenImage"
+            />
             <svg v-else viewBox="0 0 64 64" fill="none" aria-hidden="true">
               <rect x="13" y="19" width="38" height="27" rx="9" stroke="currentColor" stroke-width="1.6" />
               <path d="M23 32.5h5M25.5 30v5M39 30.5h.2M44 34h.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -286,7 +307,7 @@ import { pickMods } from '@/api/ai'
 import { searchGames } from '@/api/games'
 import { getStatsOverview } from '@/api/stats'
 import { normalizeGame } from '@/utils/game'
-import { hideBrokenImage } from '@/utils/image'
+import { coverFallbackSrc, coverSrc, coverSrcSet, hideBrokenImage } from '@/utils/image'
 import { normalizeNexusMod, formatNexusCount } from '@/utils/nexus'
 import EmptyState from '@/components/EmptyState.vue'
 import AuthorSocialLinks from '@/components/AuthorSocialLinks.vue'

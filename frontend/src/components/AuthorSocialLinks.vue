@@ -26,6 +26,7 @@
         <el-popover
           trigger="click"
           placement="top"
+          :persistent="false"
           :width="232"
           :show-arrow="false"
           :offset="10"
@@ -56,6 +57,7 @@
         <el-popover
           trigger="click"
           placement="top"
+          :persistent="false"
           :width="232"
           :show-arrow="false"
           :offset="10"

@@ -20,7 +20,14 @@
     <template v-else>
       <section class="detail-hero">
         <div class="detail-cover" :class="{ 'detail-cover--empty': !detail.coverUrl }">
-          <img v-if="detail.coverUrl" :src="detail.coverUrl" :alt="displayName" @error="hideBrokenImage" />
+          <img
+            v-if="detail.coverUrl"
+            :src="coverSrc(detail.coverUrl, detail.appid, 'detail')"
+            :data-fallback-src="coverFallbackSrc(detail.coverUrl, detail.appid)"
+            :alt="displayName"
+            decoding="async"
+            @error="hideBrokenImage"
+          />
         </div>
 
         <div class="detail-info">
@@ -84,7 +91,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getLibraryItem } from '@/api/user'
 import { formatDate, formatMinutes } from '@/utils/format'
-import { hideBrokenImage } from '@/utils/image'
+import { coverFallbackSrc, coverSrc, hideBrokenImage } from '@/utils/image'
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
