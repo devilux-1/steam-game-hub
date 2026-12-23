@@ -37,7 +37,7 @@
               />
               <path d="m15.6 13.2.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" fill="currentColor" />
             </svg>
-            <span>{{ aiLoading ? '正在找…' : '搜索 Mod' }}</span>
+            <span>{{ aiLoading ? '正在找…' : 'AI搜索 Mod' }}</span>
           </button>
         </form>
 

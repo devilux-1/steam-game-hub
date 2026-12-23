@@ -42,6 +42,7 @@ spring:
       host: localhost
       port: 6379
       password: ${REDIS_PASSWORD}
+      database: 0
       #设置连接超时时间
       timeout: 1s
       connect-timeout: 1s
