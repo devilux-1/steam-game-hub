@@ -1,4 +1,13 @@
-游戏百宝箱 · Steam 单机游戏资源站
+<h1 align="center">
+  <a href="https://devilux-1.japaneast.cloudapp.azure.com/" target="_blank" rel="noopener noreferrer">
+    <img src="frontend/public/favicon.svg" width="80" height="80" alt="游戏百宝箱" /><br />
+    游戏百宝箱 · Steam 单机游戏资源站
+  </a>
+</h1>
+
+<p align="center">
+  <a href="https://devilux-1.japaneast.cloudapp.azure.com/" target="_blank" rel="noopener noreferrer">在线体验：https://devilux-1.japaneast.cloudapp.azure.com/</a>
+</p>
 
 面向 Steam 单机玩家的游戏资源聚合站：按游戏整理 Nexus 精选 Mod、汉化补丁与风灵月影修改器，标注官方中文支持，资源外链直达来源站；支持 AI 帮选 Mod、AI 中文翻译、Steam 登录与游戏库同步。
 
@@ -115,4 +124,3 @@ npm run dev
 ## 项目展示
 <img width="2466" height="1526" alt="image" src="https://github.com/user-attachments/assets/e867f889-fece-446b-a348-de13edc1ff6e" />
 <img width="2471" height="1521" alt="image" src="https://github.com/user-attachments/assets/fbb25024-50db-41b5-848f-db9c9961ff59" />
-
