@@ -52,6 +52,8 @@
           <li>按游戏聚合</li>
           <li>外链直达来源站</li>
         </ul>
+
+        <AuthorSocialLinks class="hero__author" />
       </div>
     </section>
 
@@ -287,6 +289,7 @@ import { normalizeGame } from '@/utils/game'
 import { hideBrokenImage } from '@/utils/image'
 import { normalizeNexusMod, formatNexusCount } from '@/utils/nexus'
 import EmptyState from '@/components/EmptyState.vue'
+import AuthorSocialLinks from '@/components/AuthorSocialLinks.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -637,6 +640,11 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* 作者署名行：接在首屏卖点列表之后，落在 Hero 左下角。 */
+.hero__author {
+  margin-top: 16px;
+}
+
 /* Hero 内的 AI 说明与示例：沿用搜索框宽度，不挤占右侧标语留白 */
 .hero-ai-hint {
   display: flex;

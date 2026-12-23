@@ -96,6 +96,7 @@
 
     <footer class="site-footer">
       <p>游戏百宝箱 · 仅聚合外部资源链接，本站不托管任何游戏文件</p>
+      <AuthorSocialLinks class="site-footer__social" />
     </footer>
   </div>
 </template>
@@ -106,6 +107,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { STEAM_LOGIN_URL, syncSteamLibrary } from '@/api/user'
+import AuthorSocialLinks from '@/components/AuthorSocialLinks.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -194,4 +196,3 @@ onMounted(() => {
   }
 })
 </script>
-
