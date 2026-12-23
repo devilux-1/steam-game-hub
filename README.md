@@ -1,6 +1,8 @@
 游戏百宝箱 · Steam 单机游戏资源站
 
-按游戏聚合 Nexus 精选 Mod、汉化补丁、风灵月影修改器，并支持 Steam 登录与游戏库同步。
+面向 Steam 单机玩家的游戏资源聚合站：按游戏整理 Nexus 精选 Mod、汉化补丁与风灵月影修改器，标注官方中文支持，资源外链直达来源站；支持 AI 帮选 Mod、AI 中文翻译、Steam 登录与游戏库同步。
+
+AI 帮选 Mod 支持用一句话描述需求（含游戏简称、别名与模糊匹配），从站内已同步的 Nexus 精选中挑选并给出推荐理由；DeepSeek 负责 Mod 标题与简介的中文翻译；Steam 登录后可同步已拥有的游戏，未收录条目会自动补录并统一进入站内资源聚合页。
 
 - 设计文档：`docs/superpowers/specs/2026-11-11-steam-game-hub-design.md`
 - 后端：Spring Boot 4.1.1（Java 17）+ MyBatis-Plus 3.5.18 + Spring Security + MySQL 9.3
@@ -123,5 +125,4 @@ npm run dev
 ## 项目展示
 <img width="2466" height="1526" alt="image" src="https://github.com/user-attachments/assets/e867f889-fece-446b-a348-de13edc1ff6e" />
 <img width="2471" height="1521" alt="image" src="https://github.com/user-attachments/assets/fbb25024-50db-41b5-848f-db9c9961ff59" />
-
 
